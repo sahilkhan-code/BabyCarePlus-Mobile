@@ -5,7 +5,7 @@
     </style>
 
     <style name="BootTheme" parent="Theme.BootSplash">
-        <item name="bootSplashBackground">#FFFFFF</item>
+        <item name="bootSplashBackground">@color/bootsplash_background</item>
         <item name="bootSplashLogo">@drawable/bootsplash_logo</item>
         <item name="postBootSplashTheme">@style/AppTheme</item>
     </style>

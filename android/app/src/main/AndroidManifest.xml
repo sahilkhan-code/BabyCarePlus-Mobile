@@ -6,11 +6,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
-
-
-
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
         android:name=".MainApplication"
@@ -45,14 +42,13 @@
         <service
             android:name=".feeding.FeedingService"
             android:foregroundServiceType="mediaPlayback"
-            android:exported="false"/>
-       <receiver android:name=".feeding.FeedingStopReceiver"/>
+            android:exported="false" />
+        <receiver android:name=".feeding.FeedingStopReceiver" />
 
         <service
             android:name=".sleep.SleepService"
             android:foregroundServiceType="mediaPlayback"
-            android:exported="false"/>
-        <receiver android:name=".sleep.SleepStopReceiver"/>
-
+            android:exported="false" />
+        <receiver android:name=".sleep.SleepStopReceiver" />
     </application>
 </manifest>
