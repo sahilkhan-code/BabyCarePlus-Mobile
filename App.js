@@ -14,7 +14,6 @@ import { AlertProvider, useAlert } from './src/context/AlertContext';
 import { LoaderProvider, useLoader } from './src/context/LoaderContext';
 import GlobalAlert from './src/components/Common/GlobalAlert';
 import GlobalLoader from './src/components/Common/GlobalLoader';
-import { requestNotificationPermission } from './src/utils/notificationHelper';
 import RNBootSplash from 'react-native-bootsplash';
 
 import { FeedRunningProvider } from './src/context/FeedRunningContext';
@@ -68,6 +67,7 @@ const navigateFromNotification = (payload = {}) => {
       });
       return;
     case 'reminder_medicine':
+    case 'reminder_medicine_missed':
       navigationRef.navigate('GiveDose', {
         doseId: data?.doseId || null,
         childId: data?.childId || null,
@@ -89,7 +89,7 @@ const navigateFromNotification = (payload = {}) => {
 function AppWithModals() {
   const { loading, message } = useLoader();
   const { alert, handleConfirm, handleCancel } = useAlert();
-  const { user } = useContext(AuthContext);
+  const { user, token, isUnlocked } = useContext(AuthContext);
   const lastScreenName = useRef('');
 
   const [updateInfo, setUpdateInfo] = useState({
@@ -124,6 +124,8 @@ function AppWithModals() {
   }, [user?.id]);
 
   useEffect(() => {
+    if (!token || !isUnlocked) return;
+
     let unsubscribeFirebase = null;
     const unsubscribeNotifee = registerPushListeners((notification) => {
       navigateFromNotification(notification);
@@ -143,7 +145,7 @@ function AppWithModals() {
       }
       unsubscribeNotifee();
     };
-  }, []);
+  }, [token, isUnlocked]);
 
   return (
     <>
@@ -223,7 +225,6 @@ export default function App() {
       });
     }
 
-    requestNotificationPermission();
     const init = async () => {
       await new Promise(resolve => setTimeout(resolve, 800));
       RNBootSplash.hide({ fade: true });

@@ -3,9 +3,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import EncryptedStorage from 'react-native-encrypted-storage';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import API from '../api';
+import eventBus from '../utils/eventBus';
 import { syncFcmTokenToBackend } from '../services/firebaseMessagingService';
 import { setAnalyticsUser } from '../services/analyticsService';
 import { setCrashUser, recordError } from '../services/crashService';
+import { showAlert } from './AlertContext';
 
 export let authToken = null;
 
@@ -142,6 +144,20 @@ export function AuthProvider({ children }) {
       // Ignore if no Google session exists.
     }
   };
+
+  useEffect(() => {
+    const onUnauthorized = async () => {
+      if (!token) return;
+      await logout();
+      showAlert({
+        title: 'Session expired',
+        message: 'Please sign in again.',
+      });
+    };
+
+    eventBus.on('AUTH_UNAUTHORIZED', onUnauthorized);
+    return () => eventBus.off('AUTH_UNAUTHORIZED', onUnauthorized);
+  }, [token]);
 
   /* ================= SWITCH CHILD ================= */
   const switchChild = async (child) => {

@@ -9,9 +9,10 @@ class FeedingModule(private val reactContext: ReactApplicationContext) :
     override fun getName() = "FeedingModule"
 
     @ReactMethod
-    fun start(sessionId: Int) {
+    fun start(sessionId: Int, reminderMin: Int) {
         val intent = Intent(reactContext, FeedingService::class.java)
         intent.putExtra("sessionId", sessionId)
+        intent.putExtra("reminderMin", reminderMin)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             reactContext.startForegroundService(intent)
         } else {

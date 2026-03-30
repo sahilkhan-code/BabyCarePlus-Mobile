@@ -38,8 +38,12 @@ class FeedingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val sId = intent?.getIntExtra("sessionId", 0) ?: 0
+        val reminderFromIntent = intent?.getIntExtra("reminderMin", 0) ?: 0
         if (sId != 0) {
             sessionId = sId
+        }
+        if (reminderFromIntent > 0) {
+            updateReminder(reminderFromIntent)
         }
 
         if (job == null) {

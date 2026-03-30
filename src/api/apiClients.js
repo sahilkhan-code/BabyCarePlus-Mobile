@@ -1,5 +1,6 @@
 
 import axios from 'axios';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authToken } from '../context/AuthContext';
 import { BASE_URL } from '../utils/constants';
 import eventBus from '../utils/eventBus';
@@ -8,11 +9,77 @@ const apiClient = axios.create({
   baseURL: `${BASE_URL}/api`,
 });
 
+const API_DEBUG = {
+  enabled: false,
+};
+
+const normalizeHeaders = (headers) => {
+  if (!headers) return {};
+  const source =
+    typeof headers.toJSON === 'function' ? headers.toJSON() : headers;
+  const out = {};
+  Object.entries(source).forEach(([key, value]) => {
+    if (value !== undefined && value !== null) {
+      out[key] = String(value);
+    }
+  });
+  return out;
+};
+
+const getFullUrl = (config) => {
+  const base = config?.baseURL || apiClient.defaults.baseURL || '';
+  const path = config?.url || '';
+  try {
+    return new URL(path, base).toString();
+  } catch {
+    return `${base}${path}`;
+  }
+};
+
+const safeBodyForCurl = (data) => {
+  if (data == null) return null;
+  if (typeof data === 'string') return data;
+  if (typeof FormData !== 'undefined' && data instanceof FormData) {
+    return '[FormData omitted]';
+  }
+  try {
+    return JSON.stringify(data);
+  } catch {
+    return '[Unserializable body]';
+  }
+};
+
+const toCurl = (config) => {
+  const method = String(config?.method || 'get').toUpperCase();
+  const url = getFullUrl(config);
+  const headers = normalizeHeaders(config?.headers);
+  const headerParts = Object.entries(headers).map(
+    ([key, value]) => `-H "${key}: ${String(value).replace(/"/g, '\\"')}"`
+  );
+  const body = safeBodyForCurl(config?.data);
+  const bodyPart = body
+    ? ` --data '${String(body).replace(/'/g, "'\\''")}'`
+    : '';
+
+  return `curl -X ${method} "${url}"${headerParts.length ? ` ${headerParts.join(' ')}` : ''}${bodyPart}`;
+};
+
+const logApi = (type, config, responseData) => {
+  if (!API_DEBUG.enabled || !config) return;
+  const url = getFullUrl(config);
+  const curl = toCurl(config);
+  console.log(url)
+  console.log(responseData);
+  console.log(curl);
+};
+
 /* ---------------- REQUEST INTERCEPTOR ---------------- */
 apiClient.interceptors.request.use(
-  (config) => {
-    if (authToken) {
-      config.headers.Authorization = `Bearer ${authToken}`;
+  async (config) => {
+    const token = authToken || (await AsyncStorage.getItem('AUTH_TOKEN'));
+    if (token) {
+      config.headers = config.headers || {};
+      config.headers.Authorization = `Bearer ${token}`;
     }
 
     if (!config.hideLoader) {
@@ -31,10 +98,16 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => {
     eventBus.emit('HIDE_LOADER');
+    logApi('SUCCESS', response.config, response.data);
     return response;
   },
   (error) => {
     eventBus.emit('HIDE_LOADER');
+    logApi(
+      'ERROR',
+      error?.config,
+      error?.response?.data || { message: error?.message || 'Request failed' }
+    );
 
     if (!error.response) {
       return Promise.reject({
@@ -43,8 +116,17 @@ apiClient.interceptors.response.use(
       });
     }
 
+    const status = error.response.status;
+    const hadAuthHeader = Boolean(error?.config?.headers?.Authorization);
+    if (status === 401 && hadAuthHeader) {
+      eventBus.emit('AUTH_UNAUTHORIZED', {
+        status,
+        url: error?.config?.url || '',
+      });
+    }
+
     return Promise.reject({
-      status: error.response.status,
+      status,
       message:
         error.response.data?.message ||
         error.response.data?.error ||

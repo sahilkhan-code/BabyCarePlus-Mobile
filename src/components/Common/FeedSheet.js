@@ -288,14 +288,13 @@ export default function FeedSheet({ visible, onClose, onSave }) {
     setRightSecondsBase(0);
     setSideAnchorMs(Date.now());
 
-    FeedingModule.start(id);
-
     let reminderToSend = null;
     if (isCustomReminder && customReminder) {
       reminderToSend = parseInt(customReminder, 10);
     } else if (reminderMin) {
       reminderToSend = reminderMin;
     }
+    FeedingModule.start(id, reminderToSend || 0);
     if (reminderToSend) {
       FeedingModule.updateReminder(reminderToSend);
     }

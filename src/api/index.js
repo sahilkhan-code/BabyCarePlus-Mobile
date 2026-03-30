@@ -232,7 +232,7 @@ const API = {
     version: () => get('/app/version'),
   },
   notifications: {
-    registerToken: (data) => post('/notifications/register-token', data),
+    registerToken: (data, config = {}) => post('/notifications/register-token', data, config),
     sendCustom: (data) => post('/notifications/send-custom', data),
   },
   medicines: {

@@ -20,7 +20,6 @@ export default function RootNavigator() {
     loading,
     lockReady,
     isUnlocked,
-    biometricEnabled,
   } = useContext(AuthContext);
 
   if (loading) {
@@ -37,25 +36,18 @@ export default function RootNavigator() {
       {!token && (
         <Stack.Screen name="Auth" component={AuthStack} />
       )}
-      {/* 
       {token && !lockReady && (
         <Stack.Screen name="SetPin" component={SetPinScreen} />
       )}
 
       {token && lockReady && !isUnlocked && (
-        <>
-          <Stack.Screen
-            name="PinUnlock"
-            component={PinUnlockScreen}
-          />
-        </>
+        <Stack.Screen
+          name="PinUnlock"
+          component={PinUnlockScreen}
+        />
       )}
 
       {token && isUnlocked && (
-        <Stack.Screen name="App" component={AppDrawer} />
-      )} */}
-
-      {token && (
         <>
           <Stack.Screen name="App" component={AppDrawer} />
           <Stack.Screen name="GiveDose" component={GiveDoseScreen} />
