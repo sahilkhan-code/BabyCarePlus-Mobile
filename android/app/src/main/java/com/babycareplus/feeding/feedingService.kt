@@ -1,0 +1,214 @@
+package com.babycareplus.feeding
+
+import android.app.*
+import android.content.Intent
+import android.os.*
+import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.*
+import com.babycareplus.R
+import com.babycareplus.MainActivity
+
+class FeedingService : Service() {
+
+    private val channelId = "feeding_channel"
+    private val notifId = 2222
+
+    private var seconds = 0
+    private var paused = false
+    private var job: Job? = null
+
+    companion object {
+        var sessionId: Int = 0
+        var runningSeconds: Int = 0
+        var isRunning: Boolean = false
+        var isPaused: Boolean = false
+
+        var reminderMin: Int = 0
+        var reminderSent: Boolean = false
+        var longFeedAlertSent: Boolean = false
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        FeedingServiceHolder.service = this
+        createChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val sId = intent?.getIntExtra("sessionId", 0) ?: 0
+        if (sId != 0) {
+            sessionId = sId
+        }
+
+        if (job == null) {
+            startTimer()
+        }
+
+        return START_STICKY
+    }
+
+    /* ---------------- START TIMER ---------------- */
+
+    private fun startTimer() {
+
+        startForeground(notifId, buildNotification("00:00"))
+
+        job = CoroutineScope(Dispatchers.Default).launch {
+            while (true) {
+                delay(1000)
+
+                if (paused) continue
+
+                seconds++
+                runningSeconds = seconds
+                isRunning = true
+                isPaused = false
+
+                updateNotification()
+
+                /* 🔥 ONE-TIME SWITCH REMINDER */
+                if (reminderMin > 0 && !reminderSent) {
+                    if (seconds >= reminderMin * 60) {
+                        sendReminder()
+                        reminderSent = true
+                    }
+                }
+
+                /* 🔥 ONE-TIME LONG FEED SAFETY (60 min) */
+                if (!longFeedAlertSent && seconds >= 3600) {
+                    sendLongFeedWarning()
+                    longFeedAlertSent = true
+
+                    stopSelf()
+                }
+            }
+        }
+    }
+
+    /* ---------------- UPDATE REMINDER ---------------- */
+
+    fun updateReminder(newMin: Int) {
+        reminderMin = newMin
+        reminderSent = false
+    }
+
+    /* ---------------- FORMAT ---------------- */
+
+    private fun format(): String {
+        val m = seconds / 60
+        val s = seconds % 60
+        return String.format("%02d:%02d", m, s)
+    }
+
+    /* ---------------- NOTIFICATION ---------------- */
+
+    private fun buildNotification(time: String): Notification {
+
+        val openIntent = Intent(this, MainActivity::class.java)
+        val pOpen = PendingIntent.getActivity(
+            this,
+            0,
+            openIntent,
+            PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopIntent = Intent(this, FeedingStopReceiver::class.java)
+        val pStop = PendingIntent.getBroadcast(
+            this,
+            1,
+            stopIntent,
+            PendingIntent.FLAG_IMMUTABLE
+        )
+
+        return NotificationCompat.Builder(this, channelId)
+            .setContentTitle(if (paused) "Feeding paused" else "Feeding in progress")
+            .setContentText("Duration: $time")
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentIntent(pOpen)
+            .addAction(0, "STOP", pStop)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+    }
+
+    private fun updateNotification() {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(notifId, buildNotification(format()))
+    }
+
+    /* ---------------- SWITCH REMINDER ---------------- */
+
+    private fun sendReminder() {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+
+        val notif = NotificationCompat.Builder(this, channelId)
+            .setContentTitle("Switch feeding side")
+            .setContentText("Time to switch breast side")
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setAutoCancel(true)
+            .build()
+
+        manager.notify((1000..9999).random(), notif)
+    }
+
+    /* ---------------- LONG FEED WARNING ---------------- */
+
+    private fun sendLongFeedWarning() {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+
+        val notif = NotificationCompat.Builder(this, channelId)
+            .setContentTitle("Feeding still running")
+            .setContentText("Feeding exceeded 60 minutes. Stopping automatically.")
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setAutoCancel(true)
+            .build()
+
+        manager.notify(9999, notif)
+    }
+
+    /* ---------------- CHANNEL ---------------- */
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val chan = NotificationChannel(
+                channelId,
+                "Feeding Timer",
+                NotificationManager.IMPORTANCE_HIGH
+            )
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(chan)
+        }
+    }
+
+    /* ---------------- PAUSE ---------------- */
+
+    fun pauseTimer() {
+        paused = true
+        isPaused = true
+        updateNotification()
+    }
+
+    /* ---------------- RESUME ---------------- */
+
+    fun resumeTimer() {
+        paused = false
+        isPaused = false
+        updateNotification()
+    }
+
+    /* ---------------- DESTROY ---------------- */
+
+    override fun onDestroy() {
+        job?.cancel()
+        FeedingServiceHolder.service = null
+        isRunning = false
+        reminderMin = 0
+        reminderSent = false
+        longFeedAlertSent = false
+        super.onDestroy()
+    }
+}

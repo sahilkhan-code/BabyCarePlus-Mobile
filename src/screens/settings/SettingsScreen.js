@@ -1,0 +1,439 @@
+import React, { useContext, useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Switch,
+  TouchableOpacity,
+  ScrollView,
+  Linking,
+  Modal,
+} from 'react-native';
+
+import { AuthContext } from '../../context/AuthContext';
+import { authenticateBiometric } from '../../services/biometric';
+import colors from '../../theme/colors';
+import { hp, wp } from '../../components/Common/HeightWidthRation';
+import fonts from '../../theme/fonts';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import ChangePinModal from '../lock/ChangePinModal';
+import { showAlert } from '../../context/AlertContext';
+import API from '../../api';
+import { syncFcmTokenToBackend } from '../../services/firebaseMessagingService';
+
+import ContactUsModal from '../contactUS/ContactUS';
+import FeatureRequestModal from '../contactUS/RequestFeature';
+import { ACCOUNT_DELETION_URL, MEDICAL_DISCLAIMER, PRIVACY_POLICY_URL, TERMS_URL } from '../../config/legal';
+import AppInput from '../../components/Common/AppInput';
+import AppButton from '../../components/Common/AppButton';
+import { recordError } from '../../services/crashService';
+
+export default function SettingsScreen() {
+  const { biometricEnabled, enableBiometric, token, logout } =
+    useContext(AuthContext);
+
+  const [loading, setLoading] = useState(false);
+  const [changePinVisible, setChangePinVisible] = useState(false);
+
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+
+  const [contactVisible, setContactVisible] = useState(false);
+  const [featureVisible, setFeatureVisible] = useState(false);
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+  const [deleteText, setDeleteText] = useState('');
+  const [deleteLoading, setDeleteLoading] = useState(false);
+
+  /* ---------------- BIOMETRIC TOGGLE ---------------- */
+
+  const toggleBiometric = async (value) => {
+    if (value) {
+      setLoading(true);
+      const ok = await authenticateBiometric();
+      setLoading(false);
+
+      if (!ok) {
+        showAlert({ title: 'Biometric authentication failed' });
+        return;
+      }
+    }
+
+    await enableBiometric(value);
+  };
+
+  /* ---------------- NOTIFICATIONS TOGGLE ---------------- */
+
+  const loadPreferences = async () => {
+    const res = await API.user.getPreferences();
+    if (res.success) {
+      setNotificationsEnabled(
+        res.data?.notificationsEnabled ?? true
+      );
+    }
+  };
+
+  useEffect(() => {
+    if (token) {
+      loadPreferences();
+    }
+  }, [token]);
+
+  const toggleNotifications = async (value) => {
+    if (!token) {
+      showAlert({
+        title: 'Please login',
+        message: 'Login is required to update notification settings.',
+      });
+      return;
+    }
+
+    setNotificationsEnabled(value);
+    const res = await API.user.updatePreferences({
+      notificationsEnabled: value,
+    });
+
+    if (!res.success) {
+      setNotificationsEnabled(!value);
+      showAlert({
+        title: 'Update failed',
+        message: res.error || 'Could not update notifications setting.',
+      });
+      return;
+    }
+
+    if (value) {
+      syncFcmTokenToBackend();
+    }
+  };
+
+  /* ---------------- CHANGE PIN ---------------- */
+
+  const goToChangePin = () => {
+    setChangePinVisible(true);
+  };
+
+  /* ---------------- ABOUT ---------------- */
+
+  const showAbout = () => {
+    showAlert({
+      title: 'BabyCare+',
+      message: 'Version 1.0.0\n\nA smart growth & care tracker for your child.\nBuilt By OpsRiver Technologies.'
+    });
+  };
+
+  const openExternal = async (url) => {
+    try {
+      const canOpen = await Linking.canOpenURL(url);
+      if (!canOpen) {
+        showAlert({ title: 'Link unavailable', message: 'Unable to open link right now.' });
+        return;
+      }
+      Linking.openURL(url);
+    } catch (err) {
+      recordError(err, { area: 'settings_open_link' });
+      showAlert({ title: 'Error', message: 'Unable to open link.' });
+    }
+  };
+
+  const onDeleteAccount = async () => {
+    if (deleteLoading) return;
+    if (deleteText.trim().toUpperCase() !== 'DELETE') {
+      showAlert({ title: 'Confirmation required', message: 'Please type DELETE to confirm account deletion.' });
+      return;
+    }
+
+    try {
+      setDeleteLoading(true);
+      const res = await API.user.deleteAccount(deleteText.trim());
+      setDeleteLoading(false);
+      if (!res.success) {
+        showAlert({ title: 'Delete failed', message: res.error || 'Could not delete account.' });
+        return;
+      }
+      setDeleteModalVisible(false);
+      showAlert({
+        title: 'Account deleted',
+        message: 'Your account and related data have been permanently deleted.',
+      });
+      await logout();
+    } catch (err) {
+      setDeleteLoading(false);
+      recordError(err, { area: 'settings_delete_account' });
+      showAlert({ title: 'Delete failed', message: 'Something went wrong while deleting account.' });
+    }
+  };
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={{ flexGrow: 1, paddingBottom: hp(30) }}>
+
+      {/* 🔐 SECURITY */}
+      <Text style={styles.sectionTitle}>Security</Text>
+
+      <ChangePinModal
+        visible={changePinVisible}
+        onClose={() => setChangePinVisible(false)}
+      />
+
+      <View style={styles.card}>
+        <View style={styles.row}>
+          <View style={styles.rowLeft}>
+            <Icon name="fingerprint" size={22} color={colors.blueTheme} />
+            <Text style={styles.label}>Biometric Unlock</Text>
+          </View>
+
+          <Switch
+            value={biometricEnabled}
+            onValueChange={toggleBiometric}
+            disabled={loading}
+            trackColor={{ false: colors.grey6A, true: colors.blueTheme }}
+            thumbColor={biometricEnabled ? colors.blueTheme : colors.grey6A}
+          />
+        </View>
+
+        <Text style={styles.hint}>
+          Use fingerprint or face unlock for faster access.
+        </Text>
+      </View>
+
+      <TouchableOpacity style={styles.card} onPress={goToChangePin}>
+        <View style={styles.row}>
+          <View style={styles.rowLeft}>
+            <Icon name="lock-reset" size={22} color={colors.green} />
+            <Text style={styles.label}>Change Security PIN</Text>
+          </View>
+          <Icon name="chevron-right" size={22} color={colors.grey6A} />
+        </View>
+        <Text style={styles.hint}>Update your app unlock PIN.</Text>
+      </TouchableOpacity>
+
+      <Text style={[styles.sectionTitle, styles.mt]}>Notifications</Text>
+
+      <View style={styles.card}>
+        <View style={styles.row}>
+          <View style={styles.rowLeft}>
+            <Icon name="bell-ring-outline" size={22} color={colors.blueTheme} />
+            <Text style={styles.label}>Enable Notifications</Text>
+          </View>
+
+          <Switch
+            value={notificationsEnabled}
+            onValueChange={toggleNotifications}
+            trackColor={{ false: colors.grey6A, true: colors.blueTheme }}
+            thumbColor={notificationsEnabled ? colors.blueTheme : colors.grey6A}
+          />
+        </View>
+
+        <Text style={styles.hint}>
+          Vaccine reminders, growth updates and alerts.
+        </Text>
+      </View>
+
+      <Text style={[styles.sectionTitle, styles.mt]}>Support</Text>
+
+      <TouchableOpacity style={styles.card} onPress={() => setContactVisible(true)}>
+        <View style={styles.row}>
+          <View style={styles.rowLeft}>
+            <Icon name="message-text-outline" size={22} color={colors.green} />
+            <Text style={styles.label}>Contact Us</Text>
+          </View>
+          <Icon name="chevron-right" size={22} color={colors.grey6A} />
+        </View>
+        <Text style={styles.hint}>Get help or report an issue.</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity style={styles.card} onPress={() => setFeatureVisible(true)}>
+        <View style={styles.row}>
+          <View style={styles.rowLeft}>
+            <Icon name="lightbulb-on-outline" size={22} color={colors.orange} />
+            <Text style={styles.label}>Request a Feature</Text>
+          </View>
+          <Icon name="chevron-right" size={22} color={colors.grey6A} />
+        </View>
+        <Text style={styles.hint}>Suggest new ideas or improvements.</Text>
+      </TouchableOpacity>
+
+      <Text style={[styles.sectionTitle, styles.mt]}>About</Text>
+
+      <TouchableOpacity style={styles.card} onPress={showAbout}>
+        <View style={styles.row}>
+          <View style={styles.rowLeft}>
+            <Icon name="information-outline" size={22} color={colors.blueTheme} />
+            <Text style={styles.label}>About BabyCare+</Text>
+          </View>
+          <Text style={styles.versionText}>v1.0.0</Text>
+        </View>
+        <Text style={styles.hint}>App version & information.</Text>
+      </TouchableOpacity>
+
+      <Text style={[styles.sectionTitle, styles.mt]}>Trust & Safety</Text>
+      <View style={styles.card}>
+        <Text style={styles.hint}>{MEDICAL_DISCLAIMER}</Text>
+        <Text style={[styles.hint, { marginTop: hp(8) }]}>
+          We use child activity data only to generate reminders, timelines and insights inside your account.
+        </Text>
+      </View>
+      <TouchableOpacity style={styles.card} onPress={() => openExternal(TERMS_URL)}>
+        <View style={styles.row}>
+          <View style={styles.rowLeft}>
+            <Icon name="file-document-outline" size={22} color={colors.blueTheme} />
+            <Text style={styles.label}>Terms of Service</Text>
+          </View>
+          <Icon name="open-in-new" size={20} color={colors.grey6A} />
+        </View>
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.card} onPress={() => openExternal(PRIVACY_POLICY_URL)}>
+        <View style={styles.row}>
+          <View style={styles.rowLeft}>
+            <Icon name="shield-lock-outline" size={22} color={colors.blueTheme} />
+            <Text style={styles.label}>Privacy Policy</Text>
+          </View>
+          <Icon name="open-in-new" size={20} color={colors.grey6A} />
+        </View>
+      </TouchableOpacity>
+
+      <Text style={[styles.sectionTitle, styles.mt]}>Account</Text>
+      <TouchableOpacity style={styles.card} onPress={() => setDeleteModalVisible(true)}>
+        <View style={styles.row}>
+          <View style={styles.rowLeft}>
+            <Icon name="delete-alert-outline" size={22} color={colors.redCancel} />
+            <Text style={styles.label}>Delete Account</Text>
+          </View>
+          <Icon name="chevron-right" size={22} color={colors.grey6A} />
+        </View>
+        <Text style={styles.hint}>Permanently remove your account and all data.</Text>
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.card} onPress={() => openExternal(ACCOUNT_DELETION_URL)}>
+        <View style={styles.row}>
+          <View style={styles.rowLeft}>
+            <Icon name="web" size={22} color={colors.blueTheme} />
+            <Text style={styles.label}>Account Deletion Web Page</Text>
+          </View>
+          <Icon name="open-in-new" size={20} color={colors.grey6A} />
+        </View>
+        <Text style={styles.hint}>Use this URL for Play Store account deletion requirement.</Text>
+      </TouchableOpacity>
+
+      {/* ➕ MODALS */}
+      <ContactUsModal
+        visible={contactVisible}
+        onClose={() => setContactVisible(false)}
+      />
+
+      <FeatureRequestModal
+        visible={featureVisible}
+        onClose={() => setFeatureVisible(false)}
+      />
+
+      <Modal visible={deleteModalVisible} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.sectionTitle}>Delete Account</Text>
+            <Text style={styles.hint}>This action is irreversible. Type DELETE to confirm.</Text>
+            <AppInput
+              value={deleteText}
+              onChangeText={setDeleteText}
+              placeholder="Type DELETE"
+              addStyleContainer={styles.deleteInput}
+            />
+            <View style={styles.deleteActions}>
+              <AppButton
+                title="Cancel"
+                onPress={() => {
+                  setDeleteText('');
+                  setDeleteModalVisible(false);
+                }}
+                addStyle={[styles.deleteBtn, styles.deleteCancel]}
+              />
+              <AppButton
+                title="Delete"
+                onPress={onDeleteAccount}
+                loading={deleteLoading}
+                disabled={deleteLoading}
+                addStyle={[styles.deleteBtn, styles.deleteDanger]}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+    </ScrollView>
+  );
+}
+
+/* ---------------- STYLES (UNCHANGED) ---------------- */
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.backgroundF5F7,
+    padding: wp(20),
+  },
+  sectionTitle: {
+    fontSize: fonts.size.font18,
+    fontFamily: fonts.type.semiBold,
+    marginBottom: hp(12),
+  },
+  mt: {
+    marginTop: hp(24),
+  },
+  card: {
+    backgroundColor: colors.whiteFF,
+    borderRadius: 14,
+    padding: wp(16),
+    borderWidth: 0.3,
+    borderColor: colors.greyD1,
+    elevation: 2,
+    marginBottom: hp(12),
+  },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  rowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  label: {
+    fontSize: fonts.size.font16,
+    fontFamily: fonts.type.regular,
+    marginLeft: wp(12),
+  },
+  hint: {
+    fontSize: fonts.size.font12,
+    color: colors.grey6A,
+    marginTop: hp(8),
+  },
+  versionText: {
+    fontSize: fonts.size.font12,
+    color: colors.grey6A,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    backgroundColor: colors.whiteFF,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: wp(20),
+    paddingBottom: hp(28),
+  },
+  deleteInput: {
+    marginTop: hp(10),
+    marginBottom: hp(10),
+  },
+  deleteActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  deleteBtn: {
+    width: '48%',
+  },
+  deleteCancel: {
+    backgroundColor: colors.grey6A,
+  },
+  deleteDanger: {
+    backgroundColor: colors.redCancel,
+  },
+});
