@@ -1,169 +1,183 @@
-import React, { useEffect, useState, useContext, useRef } from 'react';
+import React, { useEffect, useState, useContext } from 'react';
 import {
   View,
   Text,
   StyleSheet,
+  TouchableOpacity,
+  useColorScheme,
 } from 'react-native';
-import { OtpInput } from 'react-native-otp-entry';
-
-import AppButton from '../../components/Common/AppButton';
+import LinearGradient from 'react-native-linear-gradient';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import PinPad from '../../components/Common/PinPad';
 import { authenticateBiometric } from '../../services/biometric';
 import { getPin, clearAppLock } from '../../services/appLockStorage';
 import { AuthContext } from '../../context/AuthContext';
-import colors from '../../theme/colors';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import fonts from '../../theme/fonts';
 import { showAlert } from '../../context/AlertContext';
 
 export default function PinUnlockScreen() {
-  const { setIsUnlocked, logout, biometricEnabled } =
-    useContext(AuthContext);
+  const { setIsUnlocked, logout, biometricEnabled } = useContext(AuthContext);
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === 'dark';
+  const palette = getPalette(isDark);
 
   const [pin, setPin] = useState('');
+  const [showPin, setShowPin] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [biometricTried, setBiometricTried] = useState(false);
-
-  const pinRef = useRef(null);
-
-  /* ---------------- AUTO BIOMETRIC (OPTIONAL) ---------------- */
 
   useEffect(() => {
     const runBiometric = async () => {
-      if (!biometricEnabled) {
-        focusPin();
-        return;
-      }
+      if (!biometricEnabled) return;
 
       const ok = await authenticateBiometric();
       if (ok) {
         setIsUnlocked(true);
       } else {
         setBiometricTried(true);
-        focusPin();
       }
     };
 
     runBiometric();
-  }, []);
+  }, [biometricEnabled, setIsUnlocked]);
 
-  const focusPin = () => {
-    setTimeout(() => {
-      pinRef.current?.focus();
-    }, 300);
-  };
-
-  /* ---------------- PIN UNLOCK ---------------- */
-
-  const unlockWithPin = async () => {
+  const unlockWithPin = async (inputPin) => {
+    if (checking) return;
+    setChecking(true);
     const storedPin = await getPin();
 
-    if (pin === storedPin) {
+    if (inputPin === storedPin) {
       setIsUnlocked(true);
-    } else {
-      showAlert({ title: 'Incorrect PIN' });
-      setPin('');
-      focusPin();
+      setChecking(false);
+      return;
+    }
+
+    showAlert({ title: 'Incorrect PIN' });
+    setPin('');
+    setChecking(false);
+  };
+
+  const onDigitPress = (digit) => {
+    if (checking || pin.length >= 4) return;
+    const next = `${pin}${digit}`;
+    setPin(next);
+    if (next.length === 4) {
+      unlockWithPin(next);
     }
   };
 
-  /* ---------------- FORGOT PIN ---------------- */
+  const onBackspacePress = () => {
+    if (checking || !pin.length) return;
+    setPin((prev) => prev.slice(0, -1));
+  };
 
   const forgotPin = async () => {
     await clearAppLock();
-    logout();
+    await logout();
   };
 
-  const isPinComplete = pin.length === 4;
-
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>
-        {biometricTried ? 'Enter PIN' : 'Unlock App'}
-      </Text>
+    <LinearGradient colors={palette.backgroundGradient} style={styles.container}>
+      <View style={styles.header}>
+        <View style={[styles.lockIconWrap, { backgroundColor: palette.actionBg }]}>
+          <Icon name="lock-outline" size={wp(18)} color={palette.textPrimary} />
+        </View>
+        <Text style={[styles.title, { color: palette.textPrimary }]}>Enter Passcode</Text>
+        <Text style={[styles.subtitle, { color: palette.textMuted }]}>
+          {biometricTried
+            ? 'Biometric failed. Enter your 4-digit PIN.'
+            : 'Use your PIN to unlock BabyCarePlus.'}
+        </Text>
+      </View>
 
-      <OtpInput
-        ref={pinRef}
-        numberOfDigits={4}
-        keyboardType="number-pad"
-        secureTextEntry
-        onTextChange={setPin}
-        focusColor={colors.blueTheme}
-        theme={otpTheme}
+      <PinPad
+        value={pin}
+        isPinVisible={showPin}
+        onToggleVisibility={() => setShowPin((prev) => !prev)}
+        onDigitPress={onDigitPress}
+        onBackspacePress={onBackspacePress}
+        disabled={checking}
+        palette={palette}
       />
 
-      <View style={styles.buttonWrap}>
-        <AppButton
-          title="Forgot PIN"
-          variant="danger"
-          onPress={forgotPin}
-          addStyle={styles.buttonForgotPin}
-        />
-
-        <AppButton
-          title="Unlock"
-          onPress={unlockWithPin}
-          disabled={!isPinComplete}
-          addStyle={[
-            styles.buttonUnlock,
-            !isPinComplete && styles.buttonDisabled,
-          ]}
-        />
-      </View>
-    </View>
+      <TouchableOpacity onPress={forgotPin} style={[styles.forgotWrap, { backgroundColor: palette.actionBg }]}>
+        <Text style={styles.forgotText}>Forgot PIN? Reset and sign in again</Text>
+      </TouchableOpacity>
+    </LinearGradient>
   );
 }
 
-/* ---------------- STYLES ---------------- */
+const getPalette = (isDark) => {
+  if (isDark) {
+    return {
+      backgroundGradient: ['#020617', '#0F172A'],
+      textPrimary: '#F8FAFC',
+      textMuted: '#94A3B8',
+      dotBorder: '#334155',
+      dotFilled: '#F8FAFC',
+      dotValue: '#0F172A',
+      keypadBg: '#1E293B',
+      keypadText: '#F8FAFC',
+      keypadBorder: '#334155',
+      actionBg: '#0B1220',
+    };
+  }
+
+  return {
+    backgroundGradient: ['#F8FAFC', '#E2E8F0'],
+    textPrimary: '#0F172A',
+    textMuted: '#475569',
+    dotBorder: '#94A3B8',
+    dotFilled: '#0F172A',
+    dotValue: '#F8FAFC',
+    keypadBg: '#FFFFFF',
+    keypadText: '#0F172A',
+    keypadBorder: '#CBD5E1',
+    actionBg: '#E2E8F0',
+  };
+};
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.backgroundF5F7,
-    padding: wp(25),
+    paddingHorizontal: wp(24),
+    paddingTop: hp(70),
+    paddingBottom: hp(24),
+  },
+  header: {
+    alignItems: 'center',
+  },
+  lockIconWrap: {
+    width: wp(36),
+    height: wp(36),
+    borderRadius: wp(18),
+    alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: hp(10),
   },
   title: {
-    fontSize: fonts.size.font20,
+    fontSize: fonts.size.font22,
     fontFamily: fonts.type.semiBold,
+  },
+  subtitle: {
+    marginTop: hp(6),
+    fontSize: fonts.size.font13,
+    fontFamily: fonts.type.regular,
     textAlign: 'center',
-    marginBottom: hp(30),
   },
-  buttonWrap: {
-    marginTop: hp(35),
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  forgotWrap: {
+    marginTop: hp(14),
+    alignSelf: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: wp(16),
+    paddingHorizontal: wp(14),
+    paddingVertical: hp(9),
   },
-  buttonForgotPin: {
-    width: wp(140),
-    backgroundColor: colors.redC1,
-  },
-  buttonUnlock: {
-    width: wp(140),
-  },
-  buttonDisabled: {
-    opacity: 0.5,
+  forgotText: {
+    color: '#DC2626',
+    fontFamily: fonts.type.semiBold,
+    fontSize: fonts.size.font12,
   },
 });
-
-const otpTheme = {
-  containerStyle: {
-    justifyContent: 'space-between',
-  },
-  pinCodeContainerStyle: {
-    width: wp(50),
-    height: hp(50),
-    borderRadius: wp(10),
-    borderWidth: 1,
-    borderColor: colors.greyD1,
-    backgroundColor: colors.whiteFF,
-    elevation: 2,
-  },
-  focusedPinCodeContainerStyle: {
-    borderColor: colors.blueTheme,
-  },
-  pinCodeTextStyle: {
-    fontSize: fonts.size.font16,
-    fontFamily: fonts.type.regular,
-    color: colors.black34,
-    marginTop: hp(3),
-  },
-};

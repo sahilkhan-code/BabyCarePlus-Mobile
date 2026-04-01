@@ -210,6 +210,9 @@ export default function DashboardScreen() {
 
         {/* BIG PHOTO */}
         <View style={styles.profileImgOuter}>
+          {
+            console.log('active child', activeChild)
+          }
           <Image
             source={
               activeChild?.profilePic
@@ -1080,4 +1083,3 @@ const styles = StyleSheet.create({
     marginHorizontal: wp(6),
   },
 });
-

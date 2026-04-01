@@ -1,243 +1,291 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   Modal,
-  Keyboard,
   TouchableOpacity,
+  useColorScheme,
 } from 'react-native';
-import { OtpInput } from 'react-native-otp-entry';
-
-import AppButton from '../../components/Common/AppButton';
+import LinearGradient from 'react-native-linear-gradient';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import PinPad from '../../components/Common/PinPad';
 import { getPin, savePin } from '../../services/appLockStorage';
-import colors from '../../theme/colors';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import fonts from '../../theme/fonts';
 import { showAlert } from '../../context/AlertContext';
 
 export default function ChangePinModal({ visible, onClose }) {
-  const [step, setStep] = useState(1);
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === 'dark';
+  const palette = getPalette(isDark);
+
+  const [step, setStep] = useState('verify');
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
-  const [confirmPin, setConfirmPin] = useState('');
-
-  const otpRef = useRef(null);
+  const [pin, setPin] = useState('');
+  const [showPin, setShowPin] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (visible) {
-      focusOtp();
+    if (!visible) {
+      resetState();
     }
   }, [visible]);
 
-
-  const goNext = async () => {
-    if (step === 1) {
-      const storedPin = await getPin();
-      if (currentPin !== storedPin) {
-        showAlert({ title: 'Incorrect PIN' });
-        return;
-      }
-
-      setCurrentPin('');
-      setStep(2);
-      focusOtp();
-      return;
-    }
-
-    if (step === 2) {
-      if (newPin.length !== 4) {
-        showAlert({ title: 'PIN must be 4 digits' });
-        return;
-      }
-
-      setStep(3);
-      focusOtp();
-      return;
-    }
-
-    if (step === 3) {
-      if (newPin !== confirmPin) {
-        showAlert({ title: 'PIN does not match' });
-        setConfirmPin('');
-        focusOtp();
-        return;
-      }
-
-      await savePin(newPin);
-      showAlert({ title: 'Success', message: 'Your PIN has been updated' });
-      resetAndClose();
-    }
+  const resetState = () => {
+    setStep('verify');
+    setCurrentPin('');
+    setNewPin('');
+    setPin('');
+    setShowPin(false);
+    setSaving(false);
   };
 
   const resetAndClose = () => {
-    setStep(1);
-    setCurrentPin('');
-    setNewPin('');
-    setConfirmPin('');
+    resetState();
     onClose();
   };
 
+  const title = step === 'verify'
+    ? 'Verify Passcode'
+    : step === 'new'
+      ? 'Set New Passcode'
+      : 'Confirm Passcode';
 
-  const getTitle = () => {
-    if (step === 1) return 'Verify your PIN';
-    if (step === 2) return 'Create new PIN';
-    return 'Confirm new PIN';
+  const subtitle = step === 'verify'
+    ? 'Enter your current 4-digit PIN.'
+    : step === 'new'
+      ? 'Enter your new 4-digit PIN.'
+      : 'Re-enter your new 4-digit PIN.';
+
+  const stepIndex = step === 'verify' ? 1 : step === 'new' ? 2 : 3;
+
+  const processPin = async (enteredPin) => {
+    if (enteredPin.length !== 4 || saving) {
+      return;
+    }
+
+    if (step === 'verify') {
+      const storedPin = await getPin();
+      if (enteredPin !== storedPin) {
+        showAlert({ title: 'Incorrect PIN' });
+        setPin('');
+        return;
+      }
+
+      setCurrentPin(enteredPin);
+      setPin('');
+      setStep('new');
+      return;
+    }
+
+    if (step === 'new') {
+      if (enteredPin === currentPin) {
+        showAlert({
+          title: 'Choose a different PIN',
+          message: 'New PIN should not match your current PIN.',
+        });
+        setPin('');
+        return;
+      }
+
+      setNewPin(enteredPin);
+      setPin('');
+      setStep('confirm');
+      return;
+    }
+
+    if (enteredPin !== newPin) {
+      showAlert({ title: 'PIN does not match', message: 'Please try again.' });
+      setPin('');
+      return;
+    }
+
+    setSaving(true);
+    await savePin(newPin);
+    showAlert({ title: 'Success', message: 'Your PIN has been updated.' });
+    setSaving(false);
+    resetAndClose();
   };
 
-  const getSubtitle = () => {
-    if (step === 1) return 'Enter your current security PIN';
-    if (step === 2) return 'Choose a new 4-digit PIN';
-    return 'Re-enter your new PIN';
+  const onDigitPress = (digit) => {
+    if (saving || pin.length >= 4) return;
+    const next = `${pin}${digit}`;
+    setPin(next);
+    if (next.length === 4) {
+      processPin(next);
+    }
   };
 
-  const getValueSetter = () => {
-    if (step === 1) return setCurrentPin;
-    if (step === 2) return setNewPin;
-    return setConfirmPin;
+  const onBackspacePress = () => {
+    if (saving || !pin.length) return;
+    setPin((prev) => prev.slice(0, -1));
   };
 
-
-  const focusOtp = () => {
-    setTimeout(() => {
-      otpRef.current?.focus();
-    }, 350);
+  const goBack = () => {
+    if (saving) return;
+    if (step === 'confirm') {
+      setStep('new');
+      setPin('');
+      return;
+    }
+    if (step === 'new') {
+      setStep('verify');
+      setNewPin('');
+      setPin('');
+    }
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide">
-      <View style={styles.backdrop}>
-        <View style={styles.sheet}>
-
-          {/* DRAG INDICATOR */}
-          <View style={styles.drag} />
-
-          <Text style={styles.title}>{getTitle()}</Text>
-          <Text style={styles.subtitle}>{getSubtitle()}</Text>
-
-          <OtpInput
-            ref={otpRef}
-            key={step}
-            numberOfDigits={4}
-            // secureTextEntry
-            keyboardType="number-pad"
-            autoFocus={false}
-            onTextChange={getValueSetter()}
-            theme={otpTheme}
-          />
-
-          <View style={styles.footer}>
-            <TouchableOpacity style={styles.cancelBtn} onPress={resetAndClose}>
-              <Text style={styles.cancelText}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.saveBtn} onPress={goNext}>
-              <Text style={styles.saveText}>{step === 3 ? 'Save PIN' : 'Continue'}</Text>
-            </TouchableOpacity>
+    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={resetAndClose}>
+      <LinearGradient colors={palette.backgroundGradient} style={styles.container}>
+        <View style={styles.header}>
+          <View style={[styles.lockIconWrap, { backgroundColor: palette.actionBg }]}>
+            <Icon name="lock-reset" size={wp(28)} color={palette.textPrimary} />
           </View>
-
+          <Text style={[styles.title, { color: palette.textPrimary }]}>{title}</Text>
+          <Text style={[styles.subtitle, { color: palette.textMuted }]}>{subtitle}</Text>
         </View>
-      </View>
+
+        <View style={styles.stepRow}>
+          {[1, 2, 3].map((n) => (
+            <View
+              key={`step-${n}`}
+              style={[
+                styles.stepDot,
+                { backgroundColor: n <= stepIndex ? palette.stepActive : palette.stepInactive },
+              ]}
+            />
+          ))}
+        </View>
+
+        <PinPad
+          value={pin}
+          isPinVisible={showPin}
+          onToggleVisibility={() => setShowPin((prev) => !prev)}
+          onDigitPress={onDigitPress}
+          onBackspacePress={onBackspacePress}
+          disabled={saving}
+          palette={palette}
+        />
+
+        <View style={styles.footer}>
+          {step === 'verify' ? (
+            <TouchableOpacity
+              style={[styles.actionBtn, { backgroundColor: palette.actionBg }]}
+              onPress={resetAndClose}
+            >
+              <Text style={[styles.actionText, { color: palette.textPrimary }]}>Cancel</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={[styles.actionBtn, { backgroundColor: palette.actionBg }]}
+              onPress={goBack}
+            >
+              <Text style={[styles.actionText, { color: palette.textPrimary }]}>Back</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {saving ? (
+          <Text style={[styles.loadingText, { color: palette.textMuted }]}>Saving PIN...</Text>
+        ) : null}
+      </LinearGradient>
     </Modal>
   );
 }
 
+const getPalette = (isDark) => {
+  if (isDark) {
+    return {
+      backgroundGradient: ['#020617', '#0F172A'],
+      textPrimary: '#F8FAFC',
+      textMuted: '#94A3B8',
+      dotBorder: '#334155',
+      dotFilled: '#F8FAFC',
+      dotValue: '#0F172A',
+      keypadBg: '#1E293B',
+      keypadText: '#F8FAFC',
+      keypadBorder: '#334155',
+      actionBg: '#0B1220',
+      stepActive: '#60A5FA',
+      stepInactive: '#334155',
+    };
+  }
+
+  return {
+    backgroundGradient: ['#F8FAFC', '#E2E8F0'],
+    textPrimary: '#0F172A',
+    textMuted: '#475569',
+    dotBorder: '#94A3B8',
+    dotFilled: '#0F172A',
+    dotValue: '#F8FAFC',
+    keypadBg: '#FFFFFF',
+    keypadText: '#0F172A',
+    keypadBorder: '#CBD5E1',
+    actionBg: '#E2E8F0',
+    stepActive: '#2563EB',
+    stepInactive: '#CBD5E1',
+  };
+};
+
 const styles = StyleSheet.create({
-  backdrop: {
+  container: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    justifyContent: 'flex-end',
+    paddingHorizontal: wp(24),
+    justifyContent: 'center',
   },
-  sheet: {
-    backgroundColor: colors.whiteFF,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: wp(24),
-    paddingBottom: hp(30),
-    elevation: 10,
+  header: {
+    alignItems: 'center',
   },
-  drag: {
-    width: wp(40),
-    height: hp(4),
-    borderRadius: 4,
-    backgroundColor: colors.greyD1,
-    alignSelf: 'center',
-    marginBottom: hp(12),
+  lockIconWrap: {
+    width: wp(46),
+    height: wp(46),
+    borderRadius: wp(18),
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: hp(10),
   },
   title: {
-    fontSize: fonts.size.font18,
+    fontSize: fonts.size.font22,
     fontFamily: fonts.type.semiBold,
-    textAlign: 'center',
   },
   subtitle: {
+    marginTop: hp(6),
     fontSize: fonts.size.font13,
-    color: colors.grey6A,
+    fontFamily: fonts.type.regular,
     textAlign: 'center',
-    marginTop: hp(4),
-    marginBottom: hp(20),
+  },
+  stepRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: wp(6),
+    marginTop: hp(14),
+  },
+  stepDot: {
+    width: wp(20),
+    height: hp(4),
+    borderRadius: 99,
   },
   footer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: hp(30),
-  },
-
-  cancelBtn: {
-    flex: 1,
-    marginRight: wp(12),
-    height: hp(48),
-    justifyContent: 'center',
+    marginTop: hp(12),
     alignItems: 'center',
   },
-
-  cancelText: {
-    fontSize: fonts.size.font14,
-    color: colors.redCancel,
-    fontFamily: fonts.type.bold,
+  actionBtn: {
+    borderRadius: wp(16),
+    paddingHorizontal: wp(14),
+    paddingVertical: hp(8),
   },
-
-  saveBtn: {
-    flex: 2,
-    height: hp(48),
-    backgroundColor: colors.blueTheme,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: colors.blueTheme,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 6,
+  actionText: {
+    fontSize: fonts.size.font12,
+    fontFamily: fonts.type.semiBold,
   },
-
-  saveText: {
-    fontSize: fonts.size.font14,
-    color: colors.whiteFF,
-    fontFamily: fonts.type.bold,
+  loadingText: {
+    marginTop: hp(10),
+    textAlign: 'center',
+    fontSize: fonts.size.font12,
+    fontFamily: fonts.type.regular,
   },
 });
-
-/* ---------------- OTP THEME ---------------- */
-
-const otpTheme = {
-  containerStyle: {
-    justifyContent: 'space-between',
-  },
-  pinCodeContainerStyle: {
-    width: wp(54),
-    height: hp(54),
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.greyD1,
-    backgroundColor: colors.whiteFF,
-    elevation: 3,
-  },
-  focusedPinCodeContainerStyle: {
-    borderColor: colors.blueTheme,
-  },
-  pinCodeTextStyle: {
-    fontSize: fonts.size.font18,
-    fontFamily: fonts.type.semiBold,
-    color: colors.black34,
-  },
-};

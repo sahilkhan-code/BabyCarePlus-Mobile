@@ -34,7 +34,16 @@ const API = {
   /* ---------------- CHILDREN ---------------- */
 
   children: {
-    list: () => get(API_URL.children, { hideLoader: true }),
+    list: async () => {
+      const res = await get(API_URL.children, { hideLoader: true });
+      if (!res.success) return res;
+      const rows = Array.isArray(res?.data?.data)
+        ? res.data.data
+        : Array.isArray(res?.data)
+          ? res.data
+          : [];
+      return { success: true, data: rows };
+    },
 
     add: (formData) =>
       post(API_URL.children, formData, {

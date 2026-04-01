@@ -19,6 +19,7 @@ import { loadBabyWeeks } from "../../utils/babyContentLoader";
 import images from "../../utils/images";
 import fonts from "../../theme/fonts";
 import colors from "../../theme/colors";
+import { parseDateOfBirth } from "../../utils/parseDateOfBirth";
 
 const { width } = Dimensions.get("window");
 const ITEM_WIDTH = wp(15);
@@ -50,7 +51,8 @@ export default function BabyWeekScreen() {
 
     const getCurrentWeekFromDOB = (dob) => {
         if (!dob) return 1;
-        const birthDate = new Date(dob);
+        const birthDate = parseDateOfBirth(dob);
+        if (!birthDate) return 1;
         const today = new Date();
         const diffDays = Math.floor((today - birthDate) / (1000 * 60 * 60 * 24));
         let week = Math.floor(diffDays / 7) + 1;
@@ -94,7 +96,7 @@ export default function BabyWeekScreen() {
                     animated: true,
                 });
             }, 400);
-        }, [activeChild?.id, weeks])
+        }, [activeChild?.dateOfBirth, weeks])
     );
 
     const scrollToCenter = (index) => {

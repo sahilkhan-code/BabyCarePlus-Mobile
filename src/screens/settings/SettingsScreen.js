@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -18,6 +18,7 @@ import fonts from '../../theme/fonts';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import ChangePinModal from '../lock/ChangePinModal';
 import { showAlert } from '../../context/AlertContext';
+import { useFocusEffect } from '@react-navigation/native';
 import API from '../../api';
 import { syncFcmTokenToBackend } from '../../services/firebaseMessagingService';
 
@@ -27,13 +28,15 @@ import { ACCOUNT_DELETION_URL, MEDICAL_DISCLAIMER, PRIVACY_POLICY_URL, TERMS_URL
 import AppInput from '../../components/Common/AppInput';
 import AppButton from '../../components/Common/AppButton';
 import { recordError } from '../../services/crashService';
+import { getPin } from '../../services/appLockStorage';
 
 export default function SettingsScreen() {
-  const { biometricEnabled, enableBiometric, token, logout } =
+  const { appLockEnabled, setAppLockEnabled, biometricEnabled, enableBiometric, token, logout } =
     useContext(AuthContext);
 
   const [loading, setLoading] = useState(false);
   const [changePinVisible, setChangePinVisible] = useState(false);
+  const [hasPin, setHasPin] = useState(false);
 
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
 
@@ -43,9 +46,28 @@ export default function SettingsScreen() {
   const [deleteText, setDeleteText] = useState('');
   const [deleteLoading, setDeleteLoading] = useState(false);
 
+  const refreshPinState = useCallback(async () => {
+    const storedPin = await getPin();
+    setHasPin(!!storedPin);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshPinState();
+    }, [refreshPinState]),
+  );
+
   /* ---------------- BIOMETRIC TOGGLE ---------------- */
 
   const toggleBiometric = async (value) => {
+    if (!appLockEnabled) {
+      showAlert({
+        title: 'Enable App Lock first',
+        message: 'Turn on App Lock to use biometric unlock.',
+      });
+      return;
+    }
+
     if (value) {
       setLoading(true);
       const ok = await authenticateBiometric();
@@ -58,6 +80,17 @@ export default function SettingsScreen() {
     }
 
     await enableBiometric(value);
+  };
+
+  const toggleAppLock = async (value) => {
+    if (value) {
+      await setAppLockEnabled(true);
+      await refreshPinState();
+      return;
+    }
+
+    await setAppLockEnabled(false);
+    await enableBiometric(false);
   };
 
   /* ---------------- NOTIFICATIONS TOGGLE ---------------- */
@@ -108,6 +141,13 @@ export default function SettingsScreen() {
   /* ---------------- CHANGE PIN ---------------- */
 
   const goToChangePin = () => {
+    if (!hasPin) {
+      showAlert({
+        title: 'PIN not set',
+        message: 'Set a 4-digit PIN first.',
+      });
+      return;
+    }
     setChangePinVisible(true);
   };
 
@@ -170,8 +210,31 @@ export default function SettingsScreen() {
 
       <ChangePinModal
         visible={changePinVisible}
-        onClose={() => setChangePinVisible(false)}
+        onClose={() => {
+          setChangePinVisible(false);
+          refreshPinState();
+        }}
       />
+
+      <View style={styles.card}>
+        <View style={styles.row}>
+          <View style={styles.rowLeft}>
+            <Icon name="lock-outline" size={22} color={colors.blueTheme} />
+            <Text style={styles.label}>App Lock</Text>
+          </View>
+
+          <Switch
+            value={appLockEnabled}
+            onValueChange={toggleAppLock}
+            trackColor={{ false: colors.grey6A, true: colors.blueTheme }}
+            thumbColor={appLockEnabled ? colors.blueTheme : colors.grey6A}
+          />
+        </View>
+
+        <Text style={styles.hint}>
+          Keep app lock off by default. Turn it on to require PIN at app open.
+        </Text>
+      </View>
 
       <View style={styles.card}>
         <View style={styles.row}>
@@ -183,18 +246,22 @@ export default function SettingsScreen() {
           <Switch
             value={biometricEnabled}
             onValueChange={toggleBiometric}
-            disabled={loading}
+            disabled={loading || !appLockEnabled}
             trackColor={{ false: colors.grey6A, true: colors.blueTheme }}
             thumbColor={biometricEnabled ? colors.blueTheme : colors.grey6A}
           />
         </View>
 
         <Text style={styles.hint}>
-          Use fingerprint or face unlock for faster access.
+          Use fingerprint or face unlock for faster access when App Lock is on.
         </Text>
       </View>
 
-      <TouchableOpacity style={styles.card} onPress={goToChangePin}>
+      <TouchableOpacity
+        style={[styles.card, (!appLockEnabled || !hasPin) ? styles.cardDisabled : null]}
+        onPress={goToChangePin}
+        disabled={!appLockEnabled || !hasPin}
+      >
         <View style={styles.row}>
           <View style={styles.rowLeft}>
             <Icon name="lock-reset" size={22} color={colors.green} />
@@ -202,7 +269,13 @@ export default function SettingsScreen() {
           </View>
           <Icon name="chevron-right" size={22} color={colors.grey6A} />
         </View>
-        <Text style={styles.hint}>Update your app unlock PIN.</Text>
+        <Text style={styles.hint}>
+          {!appLockEnabled
+            ? 'Enable App Lock to change PIN.'
+            : hasPin
+              ? 'Update your app unlock PIN.'
+              : 'Set a PIN first to enable this option.'}
+        </Text>
       </TouchableOpacity>
 
       <Text style={[styles.sectionTitle, styles.mt]}>Notifications</Text>
@@ -383,6 +456,9 @@ const styles = StyleSheet.create({
     borderColor: colors.greyD1,
     elevation: 2,
     marginBottom: hp(12),
+  },
+  cardDisabled: {
+    opacity: 0.6,
   },
   row: {
     flexDirection: 'row',

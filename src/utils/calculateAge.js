@@ -1,7 +1,10 @@
+import { parseDateOfBirth } from './parseDateOfBirth';
+
 export default function calculateAgeText(dateOfBirth) {
   if (!dateOfBirth) return '';
 
-  const dob = new Date(dateOfBirth);
+  const dob = parseDateOfBirth(dateOfBirth);
+  if (!dob) return '';
   const now = new Date();
 
   let years = now.getFullYear() - dob.getFullYear();

@@ -1,7 +1,10 @@
+import { parseDateOfBirth } from './parseDateOfBirth';
+
 export function calculateAgeInMonths(dateOfBirth) {
   if (!dateOfBirth) return 0;
 
-  const dob = new Date(dateOfBirth);
+  const dob = parseDateOfBirth(dateOfBirth);
+  if (!dob) return 0;
   const now = new Date();
 
   let months =

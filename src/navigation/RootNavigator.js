@@ -18,6 +18,7 @@ export default function RootNavigator() {
   const {
     token,
     loading,
+    appLockEnabled,
     lockReady,
     isUnlocked,
   } = useContext(AuthContext);
@@ -36,18 +37,18 @@ export default function RootNavigator() {
       {!token && (
         <Stack.Screen name="Auth" component={AuthStack} />
       )}
-      {token && !lockReady && (
+      {token && appLockEnabled && !lockReady && (
         <Stack.Screen name="SetPin" component={SetPinScreen} />
       )}
 
-      {token && lockReady && !isUnlocked && (
+      {token && appLockEnabled && lockReady && !isUnlocked && (
         <Stack.Screen
           name="PinUnlock"
           component={PinUnlockScreen}
         />
       )}
 
-      {token && isUnlocked && (
+      {token && (!appLockEnabled || isUnlocked) && (
         <>
           <Stack.Screen name="App" component={AppDrawer} />
           <Stack.Screen name="GiveDose" component={GiveDoseScreen} />

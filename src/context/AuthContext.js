@@ -8,21 +8,35 @@ import { syncFcmTokenToBackend } from '../services/firebaseMessagingService';
 import { setAnalyticsUser } from '../services/analyticsService';
 import { setCrashUser, recordError } from '../services/crashService';
 import { showAlert } from './AlertContext';
+import {
+  getPin,
+  isAppLockEnabled,
+  isBiometricEnabled,
+  setAppLockEnabled as storeAppLockEnabled,
+  setBiometricEnabled as storeBiometricEnabled,
+} from '../services/appLockStorage';
 
 export let authToken = null;
 
 export const AuthContext = createContext();
 
-const PIN_KEY = 'APP_LOCK_PIN';
-const BIOMETRIC_KEY = 'APP_LOCK_BIOMETRIC';
+const safeParse = (raw) => {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+};
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
   const [activeChild, setActiveChild] = useState(null);
 
+  const [appLockEnabled, setAppLockEnabledState] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(false);
-  const [lockReady, setLockReady] = useState(false); // PIN exists or not
+  const [lockReady, setLockReady] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -31,15 +45,20 @@ export function AuthProvider({ children }) {
     restoreSession();
   }, []);
 
-  /* ================= RESTORE SESSION ================= */
   const restoreSession = async () => {
     try {
       const storedUser = await AsyncStorage.getItem('AUTH_USER');
       const storedToken = await AsyncStorage.getItem('AUTH_TOKEN');
       const storedChild = await AsyncStorage.getItem('ACTIVE_CHILD');
+      const parsedStoredChild = safeParse(storedChild);
 
-      const storedPin = await EncryptedStorage.getItem(PIN_KEY);
-      const storedBiometric = await EncryptedStorage.getItem(BIOMETRIC_KEY);
+      console.log('stoedChilddd',storedChild)
+
+      const [storedPin, storedBiometricEnabled, storedAppLockEnabled] = await Promise.all([
+        getPin(),
+        isBiometricEnabled(),
+        isAppLockEnabled(),
+      ]);
 
       if (storedToken) {
         authToken = storedToken;
@@ -55,32 +74,40 @@ export function AuthProvider({ children }) {
       }
 
       if (storedUser) {
-        setUser(JSON.parse(storedUser));
+        setUser(safeParse(storedUser));
       }
 
-      if (storedChild) {
-        setActiveChild(JSON.parse(storedChild));
-      } else if (storedToken) {
+      if (storedToken) {
         const res = await API.children.list();
-        if (res.success && res.data.length > 0) {
-          setActiveChild(res.data[0]);
-          await AsyncStorage.setItem(
-            'ACTIVE_CHILD',
-            JSON.stringify(res.data[0])
-          );
+        if (res.success) {
+          const children = Array.isArray(res.data) ? res.data : [];
+          const matchedStored = parsedStoredChild?.id
+            ? children.find((c) => c.id === parsedStoredChild.id)
+            : null;
+          const selected = matchedStored || children[0] || null;
+          setActiveChild(selected);
+          if (selected) {
+            await AsyncStorage.setItem('ACTIVE_CHILD', JSON.stringify(selected));
+          } else {
+            await AsyncStorage.removeItem('ACTIVE_CHILD');
+          }
+        } else {
+          // API failed: fall back to local cached child if present.
+          setActiveChild(parsedStoredChild || null);
         }
+      } else {
+        setActiveChild(null);
       }
 
-      if (storedPin) {
-        setLockReady(true);
+      setAppLockEnabledState(storedAppLockEnabled);
+      setBiometricEnabled(storedBiometricEnabled);
+
+      if (storedAppLockEnabled) {
+        setLockReady(!!storedPin);
         setIsUnlocked(false);
       } else {
         setLockReady(false);
         setIsUnlocked(true);
-      }
-
-      if (storedBiometric) {
-        setBiometricEnabled(storedBiometric === 'true');
       }
     } catch (e) {
       recordError(e, { area: 'auth_restore_session' });
@@ -89,22 +116,39 @@ export function AuthProvider({ children }) {
     }
   };
 
-  /* ================= LOGIN ================= */
-  const login = async (user, token) => {
-    if (!user || !token) {
-      console.error('❌ Invalid login payload', user, token);
+  const login = async (userData, tokenValue) => {
+    if (!userData || !tokenValue) {
+      console.error('Invalid login payload', userData, tokenValue);
       return;
     }
 
-    authToken = token;
+    authToken = tokenValue;
 
-    setUser(user);
-    setToken(token);
+    setUser(userData);
+    setToken(tokenValue);
 
-    await AsyncStorage.setItem('AUTH_USER', JSON.stringify(user));
-    await AsyncStorage.setItem('AUTH_TOKEN', token);
-    setAnalyticsUser(String(user.id));
-    setCrashUser(String(user.id));
+    await AsyncStorage.setItem('AUTH_USER', JSON.stringify(userData));
+    await AsyncStorage.setItem('AUTH_TOKEN', tokenValue);
+    setAnalyticsUser(String(userData.id));
+    setCrashUser(String(userData.id));
+
+    const storedChild = safeParse(await AsyncStorage.getItem('ACTIVE_CHILD'));
+    const res = await API.children.list();
+    if (res.success) {
+      const children = Array.isArray(res.data) ? res.data : [];
+      const matchedStored = storedChild?.id
+        ? children.find((c) => c.id === storedChild.id)
+        : null;
+      const selected = matchedStored || children[0] || null;
+      setActiveChild(selected);
+      if (selected) {
+        await AsyncStorage.setItem('ACTIVE_CHILD', JSON.stringify(selected));
+      } else {
+        await AsyncStorage.removeItem('ACTIVE_CHILD');
+      }
+    } else {
+      setActiveChild(storedChild || null);
+    }
 
     syncFcmTokenToBackend();
     try {
@@ -115,20 +159,29 @@ export function AuthProvider({ children }) {
     } catch (err) {
     }
 
-    const storedPin = await EncryptedStorage.getItem(PIN_KEY);
-    if (!storedPin) {
+    const [storedPin, storedAppLockEnabled] = await Promise.all([
+      getPin(),
+      isAppLockEnabled(),
+    ]);
+    setAppLockEnabledState(storedAppLockEnabled);
+
+    if (!storedAppLockEnabled) {
       setLockReady(false);
-      setIsUnlocked(false);
+      setIsUnlocked(true);
+      return;
     }
+
+    setLockReady(!!storedPin);
+    setIsUnlocked(false);
   };
 
-  /* ================= LOGOUT ================= */
   const logout = async () => {
     authToken = null;
 
     setUser(null);
     setToken(null);
     setActiveChild(null);
+    setAppLockEnabledState(false);
     setIsUnlocked(false);
     setLockReady(false);
     setBiometricEnabled(false);
@@ -141,7 +194,6 @@ export function AuthProvider({ children }) {
     try {
       await GoogleSignin.signOut();
     } catch (err) {
-      // Ignore if no Google session exists.
     }
   };
 
@@ -159,17 +211,34 @@ export function AuthProvider({ children }) {
     return () => eventBus.off('AUTH_UNAUTHORIZED', onUnauthorized);
   }, [token]);
 
-  /* ================= SWITCH CHILD ================= */
   const switchChild = async (child) => {
+    if (!child?.id) return;
     setActiveChild(child);
     await AsyncStorage.setItem('ACTIVE_CHILD', JSON.stringify(child));
   };
 
-  /* ================= APP LOCK HELPERS ================= */
-
   const enableBiometric = async (value) => {
     setBiometricEnabled(value);
-    await EncryptedStorage.setItem(BIOMETRIC_KEY, JSON.stringify(value));
+    await storeBiometricEnabled(value);
+  };
+
+  const setAppLockEnabled = async (value) => {
+    const enabled = !!value;
+    await storeAppLockEnabled(enabled);
+    setAppLockEnabledState(enabled);
+
+    if (!enabled) {
+      setLockReady(false);
+      setIsUnlocked(true);
+      return;
+    }
+
+    const storedPin = await getPin();
+    const pinExists = !!storedPin;
+    setLockReady(pinExists);
+    if (!pinExists) {
+      setIsUnlocked(false);
+    }
   };
 
   return (
@@ -179,6 +248,8 @@ export function AuthProvider({ children }) {
         token,
         activeChild,
         loading,
+        appLockEnabled,
+        setAppLockEnabled,
         isUnlocked,
         setIsUnlocked,
         lockReady,
@@ -187,7 +258,7 @@ export function AuthProvider({ children }) {
         login,
         logout,
         switchChild,
-        setLockReady 
+        setLockReady,
       }}>
       {children}
     </AuthContext.Provider>
