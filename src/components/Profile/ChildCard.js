@@ -14,27 +14,33 @@ export default function ChildCard({
   onSelect,
   onDelete,
   onEdit,
+  onCollaborate,
+  canEdit = true,
   addStyle,
 }) {
   const age = calculateAge(child.dateOfBirth);
   const [showCustomActions, setShowCustomActions] = useState(false);
 
-  const customActions = [
-    {
-      label: 'Edit',
-      onPress: () => onEdit(child),
-    },
-    {
-      label: 'Delete',
-      onPress: () => onDelete(child.id),
-      destructive: true,
-    },
-  ];
+  const customActions = canEdit
+    ? [
+        {
+          label: 'Edit',
+          onPress: () => onEdit(child),
+        },
+        {
+          label: 'Delete',
+          onPress: () => onDelete(child.id),
+          destructive: true,
+        },
+      ]
+    : [];
 
   return (
     <TouchableOpacity
       onPress={onSelect}
-      onLongPress={() => setShowCustomActions(true)}
+      onLongPress={() => {
+        if (customActions.length) setShowCustomActions(true);
+      }}
       style={[
         styles.card,
         isActive && styles.activeCard,
@@ -71,7 +77,14 @@ export default function ChildCard({
         >
           {child.gender} | {age}
         </Text>
+        <Text style={[styles.role, isActive && styles.activeMeta]}>
+          Access: {child?.accessRole || 'VIEWER'}
+        </Text>
       </View>
+
+      <TouchableOpacity onPress={() => onCollaborate?.(child)} style={styles.collabBtn}>
+        <Text style={styles.collabBtnText}>Collaborate</Text>
+      </TouchableOpacity>
 
       <CustomActions
         visible={showCustomActions}
@@ -128,6 +141,22 @@ const styles = StyleSheet.create({
     fontFamily: fonts.type.regular,
     fontSize: fonts.size.font12,
     color: colors.grey71,
+  },
+  role: {
+    fontSize: fonts.size.font10,
+    color: colors.grey71,
+  },
+  collabBtn: {
+    borderWidth: 1,
+    borderColor: colors.blueTheme,
+    borderRadius: 999,
+    paddingHorizontal: wp(10),
+    paddingVertical: hp(5),
+  },
+  collabBtnText: {
+    color: colors.blueTheme,
+    fontSize: fonts.size.font10,
+    fontFamily: fonts.type.semiBold,
   },
 
   activeName: {

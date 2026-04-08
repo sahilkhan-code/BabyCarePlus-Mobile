@@ -6,6 +6,7 @@ import API from '../../api';
 import ChildCard from '../../components/Profile/ChildCard';
 import AddChildModal from '../../components/Profile/AddChildModal';
 import ParentCard from '../../components/Profile/ParentCard';
+import CollaborationModal from '../../components/Profile/CollaborationModal';
 import { useNavigation } from '@react-navigation/native';
 import { hp } from '../../components/Common/HeightWidthRation';
 import fonts from '../../theme/fonts';
@@ -13,6 +14,7 @@ import { showAlert } from '../../context/AlertContext';
 import DraggableFab from '../../components/DraggableFab';
 import CardSkeleton from '../../components/Common/CardSkeleton';
 import { useThemedStyles, useAppTheme } from '../../context/AppThemeContext';
+import eventBus from '../../utils/eventBus';
 
 
 export default function ProfileScreen() {
@@ -25,11 +27,38 @@ export default function ProfileScreen() {
   const [loading, setLoading] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [editChild, setEditChild] = useState(null);
+  const [showCollab, setShowCollab] = useState(false);
+  const [collabChild, setCollabChild] = useState(null);
 
 
   useEffect(() => {
     fetchChildren();
   }, []);
+
+  useEffect(() => {
+    const onChildrenUpdated = (payload = {}) => {
+      const rows = Array.isArray(payload.children) ? payload.children : null;
+      if (rows) {
+        setChildren(rows);
+        return;
+      }
+      fetchChildren();
+    };
+
+    eventBus.on('CHILDREN_UPDATED', onChildrenUpdated);
+    return () => eventBus.off('CHILDREN_UPDATED', onChildrenUpdated);
+  }, []);
+
+  useEffect(() => {
+    const onInviteToken = ({ token }) => {
+      if (!token) return;
+      setCollabChild(activeChild || children?.[0] || null);
+      setShowCollab(true);
+    };
+
+    eventBus.on('INVITE_TOKEN_RECEIVED', onInviteToken);
+    return () => eventBus.off('INVITE_TOKEN_RECEIVED', onInviteToken);
+  }, [activeChild, children]);
 
   const fetchChildren = async () => {
     setLoading(true);
@@ -74,6 +103,11 @@ export default function ProfileScreen() {
     });
   };
 
+  const openCollab = (child) => {
+    setCollabChild(child);
+    setShowCollab(true);
+  };
+
   return (
     <View style={styles.container}>
       <DraggableFab
@@ -110,6 +144,8 @@ export default function ProfileScreen() {
                 child={item}
                 onEdit={() => onEditChild(item)}
                 onDelete={() => onDeleteChild(item.id)}
+                onCollaborate={() => openCollab(item)}
+                canEdit={item?.accessRole === 'OWNER' || item?.accessRole === 'EDITOR'}
                 isActive={activeChild?.id === item.id}
                 onSelect={() => {
                   switchChild(item);
@@ -130,6 +166,25 @@ export default function ProfileScreen() {
         onClose={() => setShowAdd(false)}
         onAdded={fetchChildren}
         editChild={editChild}
+      />
+      <CollaborationModal
+        visible={showCollab}
+        onClose={() => setShowCollab(false)}
+        child={collabChild}
+        currentUserId={user?.id}
+        onUpdated={async (result) => {
+          await fetchChildren();
+          if (result?.selectChildId) {
+            const listRes = await API.children.list();
+            if (listRes.success) {
+              const rows = Array.isArray(listRes.data) ? listRes.data : [];
+              const selected = rows.find((c) => c.id === result.selectChildId);
+              if (selected) {
+                switchChild(selected);
+              }
+            }
+          }
+        }}
       />
     </View>
   );

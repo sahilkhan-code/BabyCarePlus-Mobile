@@ -24,6 +24,7 @@ import SettingsScreen from '../screens/settings/SettingsScreen'
 import HistoryScreen from '../screens/History/HistoryScreen'
 import BabyWeekScreen from '../screens/babyWeek/babyWeekScreen'
 import { useAppTheme } from '../context/AppThemeContext';
+import { isViewerForChild } from '../utils/childPermissions';
 
 const Drawer = createDrawerNavigator();
 
@@ -31,9 +32,10 @@ const Drawer = createDrawerNavigator();
 function CustomDrawerContent(props) {
   const { state, navigation } = props;
   const currentRoute = state.routeNames[state.index];
-  const { logout } = useContext(AuthContext);
+  const { logout, activeChild } = useContext(AuthContext);
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const isViewer = activeChild ? isViewerForChild(activeChild) : false;
 
   const DrawerItem = ({ label, icon, routeName }) => {
     const focused = currentRoute === routeName;
@@ -71,7 +73,7 @@ function CustomDrawerContent(props) {
         {/* ITEMS */}
         <DrawerItem label="Home" routeName="Home" icon="home-variant-outline" />
         <DrawerItem label="My Diary" routeName="Notes" icon="notebook-outline" />
-        <DrawerItem label="Reminders" routeName="Reminders" icon="bell-ring-outline" />
+        {!isViewer ? <DrawerItem label="Reminders" routeName="Reminders" icon="bell-ring-outline" /> : null}
         <DrawerItem label="Settings" routeName="Settings" icon="cog-outline" />
       </DrawerContentScrollView>
 
@@ -87,7 +89,9 @@ function CustomDrawerContent(props) {
 
 /* ================= DRAWER NAVIGATOR ================= */
 export default function AppDrawer() {
+  const { activeChild } = useContext(AuthContext);
   const { colors } = useAppTheme();
+  const isViewer = activeChild ? isViewerForChild(activeChild) : false;
 
   return (
     <Drawer.Navigator
@@ -124,15 +128,17 @@ export default function AppDrawer() {
       />
 
       {/* REMINDERS → BACK + MENU */}
-      <Drawer.Screen
-        name="Reminders"
-        component={RemindersScreen}
-        options={{
-          header: (props) => (
-            <CustomHeader {...props} title="Reminders" />
-          ),
-        }}
-      />
+      {!isViewer ? (
+        <Drawer.Screen
+          name="Reminders"
+          component={RemindersScreen}
+          options={{
+            header: (props) => (
+              <CustomHeader {...props} title="Reminders" />
+            ),
+          }}
+        />
+      ) : null}
 
 
       {/* Settings → BACK + MENU */}

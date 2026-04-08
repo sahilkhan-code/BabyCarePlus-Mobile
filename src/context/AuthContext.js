@@ -15,6 +15,12 @@ import {
   setAppLockEnabled as storeAppLockEnabled,
   setBiometricEnabled as storeBiometricEnabled,
 } from '../services/appLockStorage';
+import {
+  connectRealtime,
+  disconnectRealtime,
+  joinChildRoom,
+  leaveChildRoom,
+} from '../services/realtimeSyncService';
 
 export let authToken = null;
 
@@ -52,8 +58,6 @@ export function AuthProvider({ children }) {
       const storedChild = await AsyncStorage.getItem('ACTIVE_CHILD');
       const parsedStoredChild = safeParse(storedChild);
 
-      console.log('stoedChilddd',storedChild)
-
       const [storedPin, storedBiometricEnabled, storedAppLockEnabled] = await Promise.all([
         getPin(),
         isBiometricEnabled(),
@@ -63,6 +67,7 @@ export function AuthProvider({ children }) {
       if (storedToken) {
         authToken = storedToken;
         setToken(storedToken);
+        connectRealtime(storedToken);
         syncFcmTokenToBackend();
         try {
           const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -88,6 +93,7 @@ export function AuthProvider({ children }) {
           setActiveChild(selected);
           if (selected) {
             await AsyncStorage.setItem('ACTIVE_CHILD', JSON.stringify(selected));
+            joinChildRoom(selected.id);
           } else {
             await AsyncStorage.removeItem('ACTIVE_CHILD');
           }
@@ -126,6 +132,7 @@ export function AuthProvider({ children }) {
 
     setUser(userData);
     setToken(tokenValue);
+    connectRealtime(tokenValue);
 
     await AsyncStorage.setItem('AUTH_USER', JSON.stringify(userData));
     await AsyncStorage.setItem('AUTH_TOKEN', tokenValue);
@@ -143,6 +150,7 @@ export function AuthProvider({ children }) {
       setActiveChild(selected);
       if (selected) {
         await AsyncStorage.setItem('ACTIVE_CHILD', JSON.stringify(selected));
+        joinChildRoom(selected.id);
       } else {
         await AsyncStorage.removeItem('ACTIVE_CHILD');
       }
@@ -185,6 +193,7 @@ export function AuthProvider({ children }) {
     setIsUnlocked(false);
     setLockReady(false);
     setBiometricEnabled(false);
+    disconnectRealtime();
 
     await AsyncStorage.clear();
     await EncryptedStorage.clear();
@@ -211,10 +220,19 @@ export function AuthProvider({ children }) {
     return () => eventBus.off('AUTH_UNAUTHORIZED', onUnauthorized);
   }, [token]);
 
+  useEffect(() => {
+    if (!token || !activeChild?.id) return;
+    joinChildRoom(activeChild.id);
+  }, [token, activeChild?.id]);
+
   const switchChild = async (child) => {
     if (!child?.id) return;
+    if (activeChild?.id && activeChild.id !== child.id) {
+      leaveChildRoom(activeChild.id);
+    }
     setActiveChild(child);
     await AsyncStorage.setItem('ACTIVE_CHILD', JSON.stringify(child));
+    joinChildRoom(child.id);
   };
 
   const enableBiometric = async (value) => {

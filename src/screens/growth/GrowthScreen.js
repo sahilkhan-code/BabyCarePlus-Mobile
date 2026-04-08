@@ -37,6 +37,8 @@ import DraggableFab from '../../components/DraggableFab';
 import GrowthSkeleton from '../../components/Common/GrowthSkeleton';
 import { getGrowthInsight, getOverallSummary } from '../../utils/growthInsights';
 import { useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
+import eventBus from '../../utils/eventBus';
+import { canEditChildData } from '../../utils/childPermissions';
 
 
 
@@ -78,6 +80,7 @@ export default function GrowthScreen() {
 
   const ageText = calculateAgeText(activeChild?.dateOfBirth);
   const ageInMonths = calculateAgeInMonths(activeChild?.dateOfBirth);
+  const canEditCurrentChild = canEditChildData(activeChild);
 
   const fetchGrowth = useCallback(async () => {
     if (!activeChild) return;
@@ -93,6 +96,17 @@ export default function GrowthScreen() {
   useEffect(() => {
     fetchGrowth();
   }, [fetchGrowth]);
+
+  useEffect(() => {
+    const onChildSync = (payload) => {
+      const eventChildId = Number(payload?.childId);
+      if (!activeChild?.id || eventChildId !== Number(activeChild.id)) return;
+      fetchGrowth();
+    };
+
+    eventBus.on('CHILD_SYNC', onChildSync);
+    return () => eventBus.off('CHILD_SYNC', onChildSync);
+  }, [activeChild?.id, fetchGrowth]);
 
   const sortedRecords = useMemo(() => {
     return [...records].sort((a, b) => {
@@ -175,11 +189,13 @@ export default function GrowthScreen() {
   return (
 
     <View style={styles.container}>
-      <DraggableFab
-        onPress={() => setModalVisible(true)}
-        topInset={hp(90)}
-        bottomInset={hp(95)}
-      />
+      {canEditCurrentChild ? (
+        <DraggableFab
+          onPress={() => setModalVisible(true)}
+          topInset={hp(90)}
+          bottomInset={hp(95)}
+        />
+      ) : null}
       <ScrollView
         style={styles.screen}
         contentContainerStyle={styles.scrollContent}
@@ -258,10 +274,14 @@ export default function GrowthScreen() {
           return (
             <TouchableOpacity
               key={record.id}
-              onLongPress={() => {
-                setSelectedRecord(record);
-                setActionsVisible(true);
-              }}
+              onLongPress={
+                canEditCurrentChild
+                  ? () => {
+                      setSelectedRecord(record);
+                      setActionsVisible(true);
+                    }
+                  : undefined
+              }
               style={styles.card}
             >
               <Text style={styles.cardDate}>
@@ -359,7 +379,7 @@ export default function GrowthScreen() {
         {loading && records.length > 0 && <ActivityIndicator style={styles.loader} />}
 
         {/* MODAL */}
-        <Modal visible={modalVisible} transparent animationType="fade">
+        <Modal visible={canEditCurrentChild && modalVisible} transparent animationType="fade">
           <View style={styles.modalBackdrop}>
             <View style={styles.modalCard}>
               <Text style={styles.modalTitle}>
@@ -432,38 +452,40 @@ export default function GrowthScreen() {
           </View>
         </Modal>
 
-        <CustomActions
-          visible={actionsVisible}
-          title="Growth Actions"
-          options={[
-            {
-              label: 'Edit',
-              onPress: () => {
-                setActionsVisible(false);
-                setHeight(String(selectedRecord?.height ?? ''));
-                setWeight(String(selectedRecord?.weight ?? ''));
-                setHeadCircumference(
-                  String(selectedRecord?.headCircumference ?? '')
-                );
-                setSelectedDate(
-                  selectedRecord?.recordedAt
-                    ? moment(selectedRecord.recordedAt).format('YYYY-MM-DD')
-                    : null
-                );
-                setModalVisible(true);
+        {canEditCurrentChild ? (
+          <CustomActions
+            visible={actionsVisible}
+            title="Growth Actions"
+            options={[
+              {
+                label: 'Edit',
+                onPress: () => {
+                  setActionsVisible(false);
+                  setHeight(String(selectedRecord?.height ?? ''));
+                  setWeight(String(selectedRecord?.weight ?? ''));
+                  setHeadCircumference(
+                    String(selectedRecord?.headCircumference ?? '')
+                  );
+                  setSelectedDate(
+                    selectedRecord?.recordedAt
+                      ? moment(selectedRecord.recordedAt).format('YYYY-MM-DD')
+                      : null
+                  );
+                  setModalVisible(true);
+                },
               },
-            },
-            {
-              label: 'Delete',
-              destructive: true,
-              onPress: onDelete,
-            },
-          ]}
-          onCancel={() => {
-            setActionsVisible(false);
-            setSelectedRecord(null);
-          }}
-        />
+              {
+                label: 'Delete',
+                destructive: true,
+                onPress: onDelete,
+              },
+            ]}
+            onCancel={() => {
+              setActionsVisible(false);
+              setSelectedRecord(null);
+            }}
+          />
+        ) : null}
       </ScrollView>
     </View>
   );

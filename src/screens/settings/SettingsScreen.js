@@ -29,10 +29,12 @@ import AppButton from '../../components/Common/AppButton';
 import { recordError } from '../../services/crashService';
 import { getPin } from '../../services/appLockStorage';
 import { useAppTheme } from '../../context/AppThemeContext';
+import { isViewerForChild } from '../../utils/childPermissions';
 
 export default function SettingsScreen() {
-  const { appLockEnabled, setAppLockEnabled, biometricEnabled, enableBiometric, token, logout } =
+  const { appLockEnabled, setAppLockEnabled, biometricEnabled, enableBiometric, token, logout, activeChild } =
     useContext(AuthContext);
+  const isViewer = activeChild ? isViewerForChild(activeChild) : false;
   const { colors, themeMode, setThemeMode, resolvedMode } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
@@ -302,102 +304,106 @@ export default function SettingsScreen() {
         </Text>
       </View>
 
-      <Text style={[styles.sectionTitle, styles.mt]}>Appearance</Text>
-      <View style={styles.card}>
-        <Text style={styles.hint}>Choose how BabyCare+ looks across the app.</Text>
-        <View style={styles.segmentRow}>
-          <TouchableOpacity
-            style={[styles.segmentBtn, themeMode === 'light' && styles.segmentBtnActive]}
-            onPress={() => setThemeMode('light')}
-          >
-            <Text style={[styles.segmentText, themeMode === 'light' && styles.segmentTextActive]}>
-              Light
+      {!isViewer ? (
+        <>
+          <Text style={[styles.sectionTitle, styles.mt]}>Appearance</Text>
+          <View style={styles.card}>
+            <Text style={styles.hint}>Choose how BabyCare+ looks across the app.</Text>
+            <View style={styles.segmentRow}>
+              <TouchableOpacity
+                style={[styles.segmentBtn, themeMode === 'light' && styles.segmentBtnActive]}
+                onPress={() => setThemeMode('light')}
+              >
+                <Text style={[styles.segmentText, themeMode === 'light' && styles.segmentTextActive]}>
+                  Light
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.segmentBtn, themeMode === 'dark' && styles.segmentBtnActive]}
+                onPress={() => setThemeMode('dark')}
+              >
+                <Text style={[styles.segmentText, themeMode === 'dark' && styles.segmentTextActive]}>
+                  Dark
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.segmentBtn, themeMode === 'system' && styles.segmentBtnActive]}
+                onPress={() => setThemeMode('system')}
+              >
+                <Text style={[styles.segmentText, themeMode === 'system' && styles.segmentTextActive]}>
+                  System
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={[styles.hint, styles.modeHint]}>
+              Current mode: {resolvedMode === 'dark' ? 'Dark' : 'Light'}
             </Text>
+          </View>
+
+          <Text style={[styles.sectionTitle, styles.mt]}>Support</Text>
+
+          <TouchableOpacity style={styles.card} onPress={() => setContactVisible(true)}>
+            <View style={styles.row}>
+              <View style={styles.rowLeft}>
+                <Icon name="message-text-outline" size={22} color={colors.green} />
+                <Text style={styles.label}>Contact Us</Text>
+              </View>
+              <Icon name="chevron-right" size={22} color={colors.grey6A} />
+            </View>
+            <Text style={styles.hint}>Get help or report an issue.</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.segmentBtn, themeMode === 'dark' && styles.segmentBtnActive]}
-            onPress={() => setThemeMode('dark')}
-          >
-            <Text style={[styles.segmentText, themeMode === 'dark' && styles.segmentTextActive]}>
-              Dark
+
+          <TouchableOpacity style={styles.card} onPress={() => setFeatureVisible(true)}>
+            <View style={styles.row}>
+              <View style={styles.rowLeft}>
+                <Icon name="lightbulb-on-outline" size={22} color={colors.orange} />
+                <Text style={styles.label}>Request a Feature</Text>
+              </View>
+              <Icon name="chevron-right" size={22} color={colors.grey6A} />
+            </View>
+            <Text style={styles.hint}>Suggest new ideas or improvements.</Text>
+          </TouchableOpacity>
+
+          <Text style={[styles.sectionTitle, styles.mt]}>About</Text>
+
+          <TouchableOpacity style={styles.card} onPress={showAbout}>
+            <View style={styles.row}>
+              <View style={styles.rowLeft}>
+                <Icon name="information-outline" size={22} color={colors.blueTheme} />
+                <Text style={styles.label}>About BabyCare+</Text>
+              </View>
+              <Text style={styles.versionText}>v1.0.0</Text>
+            </View>
+            <Text style={styles.hint}>App version & information.</Text>
+          </TouchableOpacity>
+
+          <Text style={[styles.sectionTitle, styles.mt]}>Trust & Safety</Text>
+          <View style={styles.card}>
+            <Text style={styles.hint}>{MEDICAL_DISCLAIMER}</Text>
+            <Text style={[styles.hint, { marginTop: hp(8) }]}>
+              We use child activity data only to generate reminders, timelines and insights inside your account.
             </Text>
+          </View>
+          <TouchableOpacity style={styles.card} onPress={() => openExternal(TERMS_URL)}>
+            <View style={styles.row}>
+              <View style={styles.rowLeft}>
+                <Icon name="file-document-outline" size={22} color={colors.blueTheme} />
+                <Text style={styles.label}>Terms of Service</Text>
+              </View>
+              <Icon name="open-in-new" size={20} color={colors.grey6A} />
+            </View>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.segmentBtn, themeMode === 'system' && styles.segmentBtnActive]}
-            onPress={() => setThemeMode('system')}
-          >
-            <Text style={[styles.segmentText, themeMode === 'system' && styles.segmentTextActive]}>
-              System
-            </Text>
+          <TouchableOpacity style={styles.card} onPress={() => openExternal(PRIVACY_POLICY_URL)}>
+            <View style={styles.row}>
+              <View style={styles.rowLeft}>
+                <Icon name="shield-lock-outline" size={22} color={colors.blueTheme} />
+                <Text style={styles.label}>Privacy Policy</Text>
+              </View>
+              <Icon name="open-in-new" size={20} color={colors.grey6A} />
+            </View>
           </TouchableOpacity>
-        </View>
-        <Text style={[styles.hint, styles.modeHint]}>
-          Current mode: {resolvedMode === 'dark' ? 'Dark' : 'Light'}
-        </Text>
-      </View>
-
-      <Text style={[styles.sectionTitle, styles.mt]}>Support</Text>
-
-      <TouchableOpacity style={styles.card} onPress={() => setContactVisible(true)}>
-        <View style={styles.row}>
-          <View style={styles.rowLeft}>
-            <Icon name="message-text-outline" size={22} color={colors.green} />
-            <Text style={styles.label}>Contact Us</Text>
-          </View>
-          <Icon name="chevron-right" size={22} color={colors.grey6A} />
-        </View>
-        <Text style={styles.hint}>Get help or report an issue.</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity style={styles.card} onPress={() => setFeatureVisible(true)}>
-        <View style={styles.row}>
-          <View style={styles.rowLeft}>
-            <Icon name="lightbulb-on-outline" size={22} color={colors.orange} />
-            <Text style={styles.label}>Request a Feature</Text>
-          </View>
-          <Icon name="chevron-right" size={22} color={colors.grey6A} />
-        </View>
-        <Text style={styles.hint}>Suggest new ideas or improvements.</Text>
-      </TouchableOpacity>
-
-      <Text style={[styles.sectionTitle, styles.mt]}>About</Text>
-
-      <TouchableOpacity style={styles.card} onPress={showAbout}>
-        <View style={styles.row}>
-          <View style={styles.rowLeft}>
-            <Icon name="information-outline" size={22} color={colors.blueTheme} />
-            <Text style={styles.label}>About BabyCare+</Text>
-          </View>
-          <Text style={styles.versionText}>v1.0.0</Text>
-        </View>
-        <Text style={styles.hint}>App version & information.</Text>
-      </TouchableOpacity>
-
-      <Text style={[styles.sectionTitle, styles.mt]}>Trust & Safety</Text>
-      <View style={styles.card}>
-        <Text style={styles.hint}>{MEDICAL_DISCLAIMER}</Text>
-        <Text style={[styles.hint, { marginTop: hp(8) }]}>
-          We use child activity data only to generate reminders, timelines and insights inside your account.
-        </Text>
-      </View>
-      <TouchableOpacity style={styles.card} onPress={() => openExternal(TERMS_URL)}>
-        <View style={styles.row}>
-          <View style={styles.rowLeft}>
-            <Icon name="file-document-outline" size={22} color={colors.blueTheme} />
-            <Text style={styles.label}>Terms of Service</Text>
-          </View>
-          <Icon name="open-in-new" size={20} color={colors.grey6A} />
-        </View>
-      </TouchableOpacity>
-      <TouchableOpacity style={styles.card} onPress={() => openExternal(PRIVACY_POLICY_URL)}>
-        <View style={styles.row}>
-          <View style={styles.rowLeft}>
-            <Icon name="shield-lock-outline" size={22} color={colors.blueTheme} />
-            <Text style={styles.label}>Privacy Policy</Text>
-          </View>
-          <Icon name="open-in-new" size={20} color={colors.grey6A} />
-        </View>
-      </TouchableOpacity>
+        </>
+      ) : null}
 
       <Text style={[styles.sectionTitle, styles.mt]}>Account</Text>
       <TouchableOpacity style={styles.card} onPress={() => setDeleteModalVisible(true)}>
@@ -410,16 +416,18 @@ export default function SettingsScreen() {
         </View>
         <Text style={styles.hint}>Permanently remove your account and all data.</Text>
       </TouchableOpacity>
-      <TouchableOpacity style={styles.card} onPress={() => openExternal(ACCOUNT_DELETION_URL)}>
-        <View style={styles.row}>
-          <View style={styles.rowLeft}>
-            <Icon name="web" size={22} color={colors.blueTheme} />
-            <Text style={styles.label}>Account Deletion Web Page</Text>
+      {!isViewer ? (
+        <TouchableOpacity style={styles.card} onPress={() => openExternal(ACCOUNT_DELETION_URL)}>
+          <View style={styles.row}>
+            <View style={styles.rowLeft}>
+              <Icon name="web" size={22} color={colors.blueTheme} />
+              <Text style={styles.label}>Account Deletion Web Page</Text>
+            </View>
+            <Icon name="open-in-new" size={20} color={colors.grey6A} />
           </View>
-          <Icon name="open-in-new" size={20} color={colors.grey6A} />
-        </View>
-        <Text style={styles.hint}>Use this URL for Play Store account deletion requirement.</Text>
-      </TouchableOpacity>
+          <Text style={styles.hint}>Use this URL for Play Store account deletion requirement.</Text>
+        </TouchableOpacity>
+      ) : null}
 
       {/* ➕ MODALS */}
       <ContactUsModal
