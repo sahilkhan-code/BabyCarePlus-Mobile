@@ -8,16 +8,17 @@ import VaccinesScreen from '../screens/vaccines/VaccinesScreen';
 import MedicineTabScreen from '../screens/MedicineTabScreen';
 import { hp } from '../components/Common/HeightWidthRation';
 import ProfileScreen from '../screens/profile/ProfileScreen';
-import colors from '../theme/colors';
 import fonts from '../theme/fonts';
 import { AuthContext } from '../context/AuthContext';
 import { Image } from 'react-native';
 import { BASE_URL } from '../utils/constants';
+import { useAppTheme } from '../context/AppThemeContext';
 
 const Tab = createBottomTabNavigator();
 
 export default function BottomTabs() {
   const { activeChild, user } = useContext(AuthContext)
+  const { colors } = useAppTheme();
 
   const imageUri = user?.profilePic?.startsWith('http')
     ? user.profilePic
@@ -96,8 +97,9 @@ export default function BottomTabs() {
 
         tabBarStyle: {
           height: hp(60),
+          backgroundColor: colors.whiteFF,
           borderWidth: 0.2,
-          borderColor: colors.grey247,
+          borderColor: colors.greyD1,
           margin: hp(10),
           borderRadius: 50,
           paddingTop: hp(6)

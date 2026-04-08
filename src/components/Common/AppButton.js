@@ -2,8 +2,8 @@ import React from 'react';
 import { TouchableOpacity, Text, StyleSheet, Image, View, ActivityIndicator } from 'react-native';
 import { hp } from './HeightWidthRation';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
+import { useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
 
 export default function AppButton({
   title,
@@ -16,6 +16,9 @@ export default function AppButton({
   disabled = false,
   loading = false,
 }) {
+  const { colors } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
+
   return (
     <TouchableOpacity
       style={[styles.button, (disabled || loading) ? styles.buttonDisabled : null, addStyle]}
@@ -46,7 +49,7 @@ export default function AppButton({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   button: {
     backgroundColor: colors.blueTheme,
     borderRadius: hp(8),

@@ -1,21 +1,23 @@
 import React from 'react'
 import { StyleSheet, Text, TouchableOpacity } from 'react-native'
-import { Fonts, Colors, AppStyles } from '../../theme/index'
+import { Fonts, AppStyles } from '../../theme/index'
 import { widthPercentageToDP, heightPercentageToDP } from 'react-native-responsive-screen'
+import { useThemedStyles } from '../../context/AppThemeContext';
 
 
 export default function LinkText (props) {
     const {title, linkPressed, containerStyle, testId,textWithImage} = props
+    const styles = useThemedStyles(createStyles);
     return (
         <TouchableOpacity accessibilityLabel={testId} testID={testId} nativeID={testId} hitSlop={AppStyles.hitslop} onPress={()=>{(linkPressed) && linkPressed()}} style={[textWithImage ? styles.containerImage:styles.container, containerStyle]}>
             <Text style={styles.bold}>{title}</Text>
         </TouchableOpacity>
     )
 }
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
     bold: {
         fontSize: Fonts.size.font14,
-        color: Colors.blueTheme,
+        color: colors.blueTheme,
         fontFamily: Fonts.type.bold
     },
     container:{

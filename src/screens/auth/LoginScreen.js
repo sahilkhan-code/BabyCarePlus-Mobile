@@ -16,7 +16,6 @@ import AppInput from '../../components/Common/AppInput';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import images from '../../utils/images';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
-import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
 import ForgotPasswordModal from '../../components/Common/ForgotPasswordComponent';
 import { useLoader } from '../../context/LoaderContext';
@@ -27,6 +26,7 @@ import { normalizeEmail, validateEmail, validatePassword } from '../../utils/val
 import { analyticsEvents } from '../../services/analyticsService';
 import { recordError } from '../../services/crashService';
 import { MEDICAL_DISCLAIMER, PRIVACY_POLICY_URL, TERMS_URL } from '../../config/legal';
+import { useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
 
 const normalizeAuthResponse = (res) => {
   if (res?.data?.user && res?.data?.token) {
@@ -43,6 +43,8 @@ const normalizeAuthResponse = (res) => {
 const LoginScreen = ({ navigation }) => {
   const { login } = useContext(AuthContext);
   const { showLoader, hideLoader } = useLoader();
+  const { colors } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -206,7 +208,7 @@ const LoginScreen = ({ navigation }) => {
             <Icon
               name={secure ? 'eye-off-outline' : 'eye-outline'}
               size={20}
-              color="#9CA3AF"
+              color={colors.grey71}
             />
           </TouchableOpacity>
         </View>
@@ -274,8 +276,8 @@ const LoginScreen = ({ navigation }) => {
 };
 
 /* ================= STYLES ================= */
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#EAF2FF' },
+const createStyles = (colors) => StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.blue2FF },
   header: { height: hp(160), justifyContent: 'center', alignItems: 'center' },
   logo: { width: hp(160), height: hp(50), marginTop: hp(40) },
   card: {
@@ -288,6 +290,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: fonts.size.font20,
     fontFamily: fonts.type.semiBold,
+    color: colors.black07,
     marginBottom: hp(5),
   },
   subtitle: {

@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,6 @@ import {
 
 import { AuthContext } from '../../context/AuthContext';
 import { authenticateBiometric } from '../../services/biometric';
-import colors from '../../theme/colors';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import fonts from '../../theme/fonts';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -29,10 +28,13 @@ import AppInput from '../../components/Common/AppInput';
 import AppButton from '../../components/Common/AppButton';
 import { recordError } from '../../services/crashService';
 import { getPin } from '../../services/appLockStorage';
+import { useAppTheme } from '../../context/AppThemeContext';
 
 export default function SettingsScreen() {
   const { appLockEnabled, setAppLockEnabled, biometricEnabled, enableBiometric, token, logout } =
     useContext(AuthContext);
+  const { colors, themeMode, setThemeMode, resolvedMode } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [loading, setLoading] = useState(false);
   const [changePinVisible, setChangePinVisible] = useState(false);
@@ -300,6 +302,40 @@ export default function SettingsScreen() {
         </Text>
       </View>
 
+      <Text style={[styles.sectionTitle, styles.mt]}>Appearance</Text>
+      <View style={styles.card}>
+        <Text style={styles.hint}>Choose how BabyCare+ looks across the app.</Text>
+        <View style={styles.segmentRow}>
+          <TouchableOpacity
+            style={[styles.segmentBtn, themeMode === 'light' && styles.segmentBtnActive]}
+            onPress={() => setThemeMode('light')}
+          >
+            <Text style={[styles.segmentText, themeMode === 'light' && styles.segmentTextActive]}>
+              Light
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.segmentBtn, themeMode === 'dark' && styles.segmentBtnActive]}
+            onPress={() => setThemeMode('dark')}
+          >
+            <Text style={[styles.segmentText, themeMode === 'dark' && styles.segmentTextActive]}>
+              Dark
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.segmentBtn, themeMode === 'system' && styles.segmentBtnActive]}
+            onPress={() => setThemeMode('system')}
+          >
+            <Text style={[styles.segmentText, themeMode === 'system' && styles.segmentTextActive]}>
+              System
+            </Text>
+          </TouchableOpacity>
+        </View>
+        <Text style={[styles.hint, styles.modeHint]}>
+          Current mode: {resolvedMode === 'dark' ? 'Dark' : 'Light'}
+        </Text>
+      </View>
+
       <Text style={[styles.sectionTitle, styles.mt]}>Support</Text>
 
       <TouchableOpacity style={styles.card} onPress={() => setContactVisible(true)}>
@@ -434,7 +470,7 @@ export default function SettingsScreen() {
 
 /* ---------------- STYLES (UNCHANGED) ---------------- */
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.backgroundF5F7,
@@ -443,6 +479,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: fonts.size.font18,
     fontFamily: fonts.type.semiBold,
+    color: colors.black07,
     marginBottom: hp(12),
   },
   mt: {
@@ -472,6 +509,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: fonts.size.font16,
     fontFamily: fonts.type.regular,
+    color: colors.black34,
     marginLeft: wp(12),
   },
   hint: {
@@ -511,5 +549,35 @@ const styles = StyleSheet.create({
   },
   deleteDanger: {
     backgroundColor: colors.redCancel,
+  },
+  segmentRow: {
+    marginTop: hp(12),
+    flexDirection: 'row',
+    gap: wp(8),
+  },
+  segmentBtn: {
+    flex: 1,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.greyD1,
+    backgroundColor: colors.cardAlt || colors.whiteFF,
+    paddingVertical: hp(10),
+    alignItems: 'center',
+  },
+  segmentBtnActive: {
+    borderColor: colors.blueTheme,
+    backgroundColor: colors.blue2FF,
+  },
+  segmentText: {
+    color: colors.grey6A,
+    fontSize: fonts.size.font13,
+    fontFamily: fonts.type.medium,
+  },
+  segmentTextActive: {
+    color: colors.blueTheme,
+    fontFamily: fonts.type.semiBold,
+  },
+  modeHint: {
+    marginTop: hp(10),
   },
 });

@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  useColorScheme,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -15,11 +14,11 @@ import { AuthContext } from '../../context/AuthContext';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import fonts from '../../theme/fonts';
 import { showAlert } from '../../context/AlertContext';
+import { useAppTheme } from '../../context/AppThemeContext';
 
 export default function PinUnlockScreen() {
   const { setIsUnlocked, logout, biometricEnabled } = useContext(AuthContext);
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === 'dark';
+  const { isDark } = useAppTheme();
   const palette = getPalette(isDark);
 
   const [pin, setPin] = useState('');

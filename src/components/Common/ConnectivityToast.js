@@ -1,14 +1,15 @@
 import React, { useEffect, useRef } from 'react';
-import { StyleSheet, Text, View, Animated } from 'react-native';
+import { StyleSheet, Text, Animated } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useConnectivity } from '../../context/ConnectivityContext';
-import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
 import { hp } from './HeightWidthRation';
+import { useThemedStyles } from '../../context/AppThemeContext';
 
 export default function ConnectivityToast() {
   const insets = useSafeAreaInsets();
-  const { isOnline, isSyncing, pendingCount } = useConnectivity();
+  const { isOnline, isSyncing } = useConnectivity();
+  const styles = useThemedStyles(createStyles);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -21,7 +22,7 @@ export default function ConnectivityToast() {
       duration: 300,
       useNativeDriver: true,
     }).start();
-  }, [shouldShow]);
+  }, [fadeAnim, shouldShow]);
 
   if (!shouldShow) return null;
 
@@ -48,7 +49,7 @@ export default function ConnectivityToast() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   container: {
     position: 'absolute',
     top: 0,

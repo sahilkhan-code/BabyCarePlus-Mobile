@@ -1,4 +1,4 @@
-import React, { useContext } from 'react';
+import React, { useContext, useMemo } from 'react';
 import {
   View,
   Text,
@@ -15,16 +15,15 @@ import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import BottomTabs from './BottomTabs';
 import NotesScreen from '../screens/notes/NotesScreen';
 import RemindersScreen from '../screens/reminders/RemindersScreen';
-import ProfileScreen from '../screens/profile/ProfileScreen';
 import CustomHeader from '../components/Common/CustomHeader';
 import images from '../utils/images';
-import colors from '../theme/colors';
 import fonts from '../theme/fonts';
 import { hp, wp } from '../components/Common/HeightWidthRation';
-import { AuthContext, activeChild } from '../context/AuthContext';
+import { AuthContext } from '../context/AuthContext';
 import SettingsScreen from '../screens/settings/SettingsScreen'
 import HistoryScreen from '../screens/History/HistoryScreen'
 import BabyWeekScreen from '../screens/babyWeek/babyWeekScreen'
+import { useAppTheme } from '../context/AppThemeContext';
 
 const Drawer = createDrawerNavigator();
 
@@ -33,6 +32,8 @@ function CustomDrawerContent(props) {
   const { state, navigation } = props;
   const currentRoute = state.routeNames[state.index];
   const { logout } = useContext(AuthContext);
+  const { colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const DrawerItem = ({ label, icon, routeName }) => {
     const focused = currentRoute === routeName;
@@ -45,7 +46,7 @@ function CustomDrawerContent(props) {
         <Icon
           name={icon}
           size={22}
-          color={focused ? '#2563EB' : '#374151'}
+          color={focused ? colors.blueTheme : colors.slate700}
         />
         <Text style={[styles.label, focused && styles.activeLabel]}>
           {label}
@@ -56,7 +57,7 @@ function CustomDrawerContent(props) {
 
   return (
     <View style={{ flex: 1 }}>
-      <DrawerContentScrollView {...props}>
+      <DrawerContentScrollView {...props} style={{ backgroundColor: colors.whiteFF }}>
         {/* BRANDING */}
         <View style={styles.header}>
           <Image
@@ -76,7 +77,7 @@ function CustomDrawerContent(props) {
 
       <View style={styles.logoutContainer}>
         <TouchableOpacity style={styles.logoutBtn} onPress={logout}>
-          <Icon name="logout" size={20} color="#EF4444" />
+          <Icon name="logout" size={20} color={colors.redCancel} />
           <Text style={styles.logoutText}>Logout</Text>
         </TouchableOpacity>
       </View>
@@ -86,6 +87,7 @@ function CustomDrawerContent(props) {
 
 /* ================= DRAWER NAVIGATOR ================= */
 export default function AppDrawer() {
+  const { colors } = useAppTheme();
 
   return (
     <Drawer.Navigator
@@ -93,6 +95,7 @@ export default function AppDrawer() {
       drawerContent={(props) => <CustomDrawerContent {...props} />}
       screenOptions={{
         sceneStyle: { backgroundColor: colors.backgroundF5F7 },
+        drawerStyle: { backgroundColor: colors.whiteFF },
         drawerPosition: 'right',
         swipeEdgeWidth: 0,
       }}
@@ -166,7 +169,7 @@ export default function AppDrawer() {
 }
 
 /* ================= STYLES ================= */
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   header: {
     padding: wp(20),
     borderBottomWidth: 1,

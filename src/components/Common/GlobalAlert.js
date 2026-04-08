@@ -7,9 +7,9 @@ import {
     StyleSheet,
     Animated,
 } from 'react-native';
-import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
 import { hp, wp } from './HeightWidthRation';
+import { useThemedStyles } from '../../context/AppThemeContext';
 
 export default function GlobalAlert({
     visible,
@@ -21,6 +21,8 @@ export default function GlobalAlert({
     cancelText = 'Cancel',
     isConfirmation = false
 }) {
+    const styles = useThemedStyles(createStyles);
+
     if (!visible) return null;
 
     return (
@@ -55,7 +57,7 @@ export default function GlobalAlert({
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
     overlay: {
         flex: 1,
         backgroundColor: 'rgba(15, 23, 42, 0.4)',
@@ -64,7 +66,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: wp(30),
     },
     card: {
-        backgroundColor: '#FFFFFF',
+        backgroundColor: colors.whiteFF,
         width: '100%',
         borderRadius: 24,
         padding: wp(24),
@@ -79,14 +81,14 @@ const styles = StyleSheet.create({
     title: {
         fontSize: fonts.size.font18,
         fontFamily: fonts.type.bold,
-        color: '#0F172A',
+        color: colors.black07,
         marginBottom: hp(12),
         textAlign: 'center',
     },
     message: {
         fontSize: fonts.size.font15,
         fontFamily: fonts.type.medium,
-        color: '#64748B',
+        color: colors.grey6A,
         textAlign: 'center',
         lineHeight: hp(22),
         marginBottom: hp(28),
@@ -115,16 +117,16 @@ const styles = StyleSheet.create({
         backgroundColor: colors.blueTheme,
     },
     cancelBtn: {
-        backgroundColor: '#F1F5F9',
+        backgroundColor: colors.slate100,
     },
     confirmText: {
         fontSize: fonts.size.font14,
         fontFamily: fonts.type.bold,
-        color: '#FFFFFF',
+        color: colors.whiteFF,
     },
     cancelText: {
         fontSize: fonts.size.font14,
         fontFamily: fonts.type.bold,
-        color: '#64748B',
+        color: colors.grey6A,
     },
 });

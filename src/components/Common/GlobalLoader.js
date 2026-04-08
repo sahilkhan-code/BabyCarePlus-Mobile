@@ -6,11 +6,14 @@ import {
   StyleSheet,
   Modal,
 } from 'react-native';
-import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
 import { hp, wp } from './HeightWidthRation';
+import { useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
 
 export default function GlobalLoader({ visible, message }) {
+  const { colors } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
+
   if (!visible) return null;
 
   return (
@@ -31,7 +34,7 @@ export default function GlobalLoader({ visible, message }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.45)',

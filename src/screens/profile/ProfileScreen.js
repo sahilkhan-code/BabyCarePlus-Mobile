@@ -8,15 +8,17 @@ import AddChildModal from '../../components/Profile/AddChildModal';
 import ParentCard from '../../components/Profile/ParentCard';
 import { useNavigation } from '@react-navigation/native';
 import { hp } from '../../components/Common/HeightWidthRation';
-import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
 import { showAlert } from '../../context/AlertContext';
 import DraggableFab from '../../components/DraggableFab';
 import CardSkeleton from '../../components/Common/CardSkeleton';
+import { useThemedStyles, useAppTheme } from '../../context/AppThemeContext';
 
 
 export default function ProfileScreen() {
   const navigation = useNavigation();
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
 
   const { user, activeChild, switchChild, logout } = useContext(AuthContext);
   const [children, setChildren] = useState([]);
@@ -135,7 +137,7 @@ export default function ProfileScreen() {
 
 /* ---------------- STYLES ---------------- */
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
     padding: hp(14),
@@ -152,6 +154,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: fonts.size.font18,
     fontFamily: fonts.type.medium,
+    color: colors.black07,
     marginVertical: hp(12),
   },
 });

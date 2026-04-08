@@ -3,13 +3,14 @@ import { View, Text, StyleSheet } from 'react-native';
 import AppInput from '../../components/Common/AppInput';
 import AppButton from '../../components/Common/AppButton';
 import API from '../../api';
-import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import { showAlert } from '../../context/AlertContext';
+import { useThemedStyles } from '../../context/AppThemeContext';
 
 export default function ResetPasswordScreen({ route, navigation }) {
     const { token } = route.params || {};
+    const styles = useThemedStyles(createStyles);
 
     const [password, setPassword] = useState('');
     const [confirm, setConfirm] = useState('');
@@ -82,7 +83,7 @@ export default function ResetPasswordScreen({ route, navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
     container: {
         flex: 1,
         padding: hp(20),
@@ -93,6 +94,7 @@ const styles = StyleSheet.create({
     title: {
         fontSize: fonts.size.font20,
         fontFamily: fonts.type.semiBold,
+        color: colors.black07,
         marginBottom: hp(20),
         alignSelf: 'flex-start',
     },

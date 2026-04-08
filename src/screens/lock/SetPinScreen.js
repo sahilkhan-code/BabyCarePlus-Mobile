@@ -5,7 +5,6 @@ import {
   StyleSheet,
   Switch,
   TouchableOpacity,
-  useColorScheme,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -16,12 +15,12 @@ import { AuthContext } from '../../context/AuthContext';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import fonts from '../../theme/fonts';
 import { showAlert } from '../../context/AlertContext';
+import { useAppTheme } from '../../context/AppThemeContext';
 
 export default function SetPinScreen() {
   const { setIsUnlocked, setLockReady, enableBiometric } =
     useContext(AuthContext);
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === 'dark';
+  const { isDark } = useAppTheme();
 
   const [stage, setStage] = useState('enter');
   const [firstPin, setFirstPin] = useState('');

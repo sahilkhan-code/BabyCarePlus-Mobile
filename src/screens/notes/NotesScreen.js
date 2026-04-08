@@ -19,15 +19,19 @@ import AppInput from '../../components/Common/AppInput';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import { CustomActions } from '../../components/Common/customActions';
 import { showAlert } from '../../context/AlertContext';
-import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
 import images from '../../utils/images';
 import DraggableFab from '../../components/DraggableFab';
 import CardSkeleton from '../../components/Common/CardSkeleton';
+import { useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
 
 
 export default function NotesScreen() {
   const { user } = useContext(AuthContext);
+  const { colors } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
+  const modalStyles = useThemedStyles(createModalStyles);
+  const readStyles = useThemedStyles(createReadStyles);
 
   const [notes, setNotes] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -346,7 +350,7 @@ export default function NotesScreen() {
 
 /* ---------------- STYLES ---------------- */
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
     padding: 16,
@@ -445,6 +449,7 @@ const styles = StyleSheet.create({
   noteTitle: {
     fontFamily: fonts.type.medium,
     fontSize: hp(14),
+    color: colors.black07,
     marginBottom: hp(6),
   },
 
@@ -463,7 +468,7 @@ const styles = StyleSheet.create({
   },
 });
 
-const modalStyles = StyleSheet.create({
+const createModalStyles = (colors) => StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.45)',
@@ -480,6 +485,7 @@ const modalStyles = StyleSheet.create({
   title: {
     fontSize: fonts.size.font18,
     fontFamily: fonts.type.semiBold,
+    color: colors.black07,
     marginBottom: hp(10),
   },
 
@@ -525,7 +531,7 @@ const modalStyles = StyleSheet.create({
   },
 });
 
-const readStyles = StyleSheet.create({
+const createReadStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.whiteFF,
@@ -564,6 +570,7 @@ const readStyles = StyleSheet.create({
   readTitle: {
     fontSize: fonts.size.font16,
     fontFamily: fonts.type.bold,
+    color: colors.black07,
   },
 
   contentContainer: {

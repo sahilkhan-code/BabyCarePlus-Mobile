@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -32,11 +32,11 @@ import {
   getHeadStatus,
 } from '../../utils/whoGrowthStatus';
 import fonts from '../../theme/fonts';
-import colors from '../../theme/colors';
 import AppDatePicker from '../../components/Common/AppDatePicker';
 import DraggableFab from '../../components/DraggableFab';
 import GrowthSkeleton from '../../components/Common/GrowthSkeleton';
 import { getGrowthInsight, getOverallSummary } from '../../utils/growthInsights';
+import { useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
 
 
 
@@ -48,6 +48,8 @@ const METRICS = [
 
 export default function GrowthScreen() {
   const { activeChild } = useContext(AuthContext);
+  const { colors } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
 
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -77,7 +79,7 @@ export default function GrowthScreen() {
   const ageText = calculateAgeText(activeChild?.dateOfBirth);
   const ageInMonths = calculateAgeInMonths(activeChild?.dateOfBirth);
 
-  const fetchGrowth = async () => {
+  const fetchGrowth = useCallback(async () => {
     if (!activeChild) return;
     setLoading(true);
     try {
@@ -86,11 +88,11 @@ export default function GrowthScreen() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [activeChild]);
 
   useEffect(() => {
     fetchGrowth();
-  }, [activeChild]);
+  }, [fetchGrowth]);
 
   const sortedRecords = useMemo(() => {
     return [...records].sort((a, b) => {
@@ -132,9 +134,9 @@ export default function GrowthScreen() {
     };
 
     if (selectedRecord) {
-      const res = await API.growth.update(selectedRecord.id, payload);
+      await API.growth.update(selectedRecord.id, payload);
     } else {
-      const res = await API.growth.add({
+      await API.growth.add({
         childId: activeChild.id,
         ...payload,
       });
@@ -469,6 +471,7 @@ export default function GrowthScreen() {
 
 
 function Metric({ label, value, unit, color }) {
+  const styles = useThemedStyles(createStyles);
   const iconMap = {
     Weight: 'scale-bathroom',
     Height: 'human-male-height',
@@ -492,6 +495,7 @@ function Metric({ label, value, unit, color }) {
 
 
 function InsightRow({ label, status }) {
+  const styles = useThemedStyles(createStyles);
   if (!status) return null;
   return (
     <View style={styles.insightRow}>
@@ -503,7 +507,7 @@ function InsightRow({ label, status }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.backgroundF5F7,
@@ -535,6 +539,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: fonts.size.font20,
     fontFamily: fonts.type.semiBold,
+    color: colors.black07,
   },
   headerSub: {
     color: colors.black07,
@@ -543,7 +548,6 @@ const styles = StyleSheet.create({
 
   unitToggle: {
     alignSelf: 'flex-end',
-    marginTop: hp(6),
     marginBottom: hp(10),
     borderRadius: 20,
     backgroundColor: colors.blueTheme,
@@ -551,7 +555,7 @@ const styles = StyleSheet.create({
     width: wp(100),
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: hp(20)
+    marginTop: hp(20),
   },
   unitToggleText: {
     fontSize: fonts.size.font12,
@@ -671,6 +675,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: fonts.size.font16,
     fontFamily: fonts.type.semiBold,
+    color: colors.black07,
     marginBottom: hp(14),
   },
   inputRow: {

@@ -10,8 +10,8 @@ import { DrawerActions } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { hp, wp } from './HeightWidthRation';
 import images from '../../utils/images';
-import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
+import { useThemedStyles } from '../../context/AppThemeContext';
 
 export default function CustomHeader({
   navigation,
@@ -19,6 +19,8 @@ export default function CustomHeader({
   title,
   rightIcon = true,
 }) {
+  const styles = useThemedStyles(createStyles);
+
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea}>
       <View style={styles.container}>
@@ -66,7 +68,7 @@ export default function CustomHeader({
 
 /* ================= STYLES ================= */
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   safeArea: {
     backgroundColor: colors.whiteFF,
     borderBottomWidth: 1,

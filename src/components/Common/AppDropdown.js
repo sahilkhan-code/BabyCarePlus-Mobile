@@ -10,8 +10,8 @@ import {
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { hp, wp } from './HeightWidthRation';
-import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
+import { useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
 
 export default function AppDropdown({
   label,
@@ -23,6 +23,8 @@ export default function AppDropdown({
   addStyle,
 }) {
   const [visible, setVisible] = useState(false);
+  const { colors } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
 
   const selectedLabel =
     options.find(o => o.value === value)?.label || placeholder;
@@ -124,7 +126,7 @@ export default function AppDropdown({
 
 /* ---------------- STYLES ---------------- */
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   container: {
     marginVertical: hp(10),
   },

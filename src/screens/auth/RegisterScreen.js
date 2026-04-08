@@ -21,16 +21,17 @@ import ImagePicker from 'react-native-image-crop-picker';
 import images from '../../utils/images';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import { useLoader } from '../../context/LoaderContext';
-import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
 import { MEDICAL_DISCLAIMER, PRIVACY_POLICY_URL, TERMS_URL } from '../../config/legal';
 import { normalizeEmail, normalizeText, validateEmail, validatePassword } from '../../utils/validation';
 import { analyticsEvents } from '../../services/analyticsService';
 import { recordError } from '../../services/crashService';
+import { useThemedStyles } from '../../context/AppThemeContext';
 
 export default function RegisterScreen() {
   const navigation = useNavigation();
   const { showLoader, hideLoader } = useLoader();
+  const styles = useThemedStyles(createStyles);
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -242,10 +243,10 @@ export default function RegisterScreen() {
 
 /* ---------------- STYLES ---------------- */
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#EAF2FF',
+    backgroundColor: colors.blue2FF,
   },
 
   header: {

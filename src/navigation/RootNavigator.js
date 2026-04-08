@@ -11,6 +11,7 @@ import SetPinScreen from '../screens/lock/SetPinScreen';
 import PinUnlockScreen from '../screens/lock/PinUnlockScreen';
 import GiveDoseScreen from '../screens/GiveDoseScreen';
 import MedicineHistoryScreen from '../screens/MedicineHistoryScreen';
+import { useAppTheme } from '../context/AppThemeContext';
 
 const Stack = createNativeStackNavigator();
 
@@ -22,11 +23,12 @@ export default function RootNavigator() {
     lockReady,
     isUnlocked,
   } = useContext(AuthContext);
+  const { colors } = useAppTheme();
 
   if (loading) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.backgroundF5F7 }}>
+        <ActivityIndicator size="large" color={colors.blueTheme} />
       </View>
     );
   }

@@ -1,8 +1,13 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Provider } from 'react-redux';
-import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
-import { Linking } from 'react-native';
+import {
+  NavigationContainer,
+  createNavigationContainerRef,
+  DefaultTheme,
+  DarkTheme,
+} from '@react-navigation/native';
+import { Linking, StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context'; // ⭐ ADD THIS
 import packageJson from './package.json';
 
@@ -32,6 +37,7 @@ import AppErrorBoundary from './src/components/Common/AppErrorBoundary';
 import { trackScreenView, setAnalyticsUser } from './src/services/analyticsService';
 import { recordError, setCrashUser } from './src/services/crashService';
 import { AuthContext } from './src/context/AuthContext';
+import { AppThemeProvider, useAppTheme } from './src/context/AppThemeContext';
 
 const navigationRef = createNavigationContainerRef();
 
@@ -90,6 +96,7 @@ function AppWithModals() {
   const { loading, message } = useLoader();
   const { alert, handleConfirm, handleCancel } = useAlert();
   const { user, token, isUnlocked } = useContext(AuthContext);
+  const { colors, isDark } = useAppTheme();
   const lastScreenName = useRef('');
 
   const [updateInfo, setUpdateInfo] = useState({
@@ -147,10 +154,30 @@ function AppWithModals() {
     };
   }, [token, isUnlocked]);
 
+  const baseTheme = isDark ? DarkTheme : DefaultTheme;
+  const navigationTheme = {
+    ...baseTheme,
+    dark: isDark,
+    colors: {
+      ...baseTheme.colors,
+      primary: colors.blueTheme,
+      background: colors.backgroundF5F7,
+      card: colors.whiteFF,
+      text: colors.black07,
+      border: colors.greyD1,
+      notification: colors.redCancel,
+    },
+  };
+
   return (
     <>
       <ConnectivityProvider>
+        <StatusBar
+          barStyle={isDark ? 'light-content' : 'dark-content'}
+          backgroundColor={colors.backgroundF5F7}
+        />
         <NavigationContainer
+          theme={navigationTheme}
           ref={navigationRef}
           onReady={() => {
             const route = navigationRef.getCurrentRoute();
@@ -244,15 +271,17 @@ export default function App() {
         <AppErrorBoundary>
           <Provider store={store}>
             <AuthProvider>
-              <LoaderProvider>
-                <AlertProvider>
-                  <FeedRunningProvider>
-                    <SleepRunningProvider>
-                      <AppWithModals />
-                    </SleepRunningProvider>
-                  </FeedRunningProvider>
-                </AlertProvider>
-              </LoaderProvider>
+              <AppThemeProvider>
+                <LoaderProvider>
+                  <AlertProvider>
+                    <FeedRunningProvider>
+                      <SleepRunningProvider>
+                        <AppWithModals />
+                      </SleepRunningProvider>
+                    </FeedRunningProvider>
+                  </AlertProvider>
+                </LoaderProvider>
+              </AppThemeProvider>
             </AuthProvider>
           </Provider>
         </AppErrorBoundary>

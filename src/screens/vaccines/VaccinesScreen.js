@@ -21,14 +21,17 @@ import { hp, wp } from '../../components/Common/HeightWidthRation';
 import VaccineCard from '../../components/Common/VaccineCard';
 import { CustomActions } from '../../components/Common/customActions';
 import fonts from '../../theme/fonts';
-import colors from '../../theme/colors';
 import { showAlert } from '../../context/AlertContext';
 import DraggableFab from '../../components/DraggableFab';
 import CardSkeleton from '../../components/Common/CardSkeleton';
+import { getActivePalette, useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
 
 
 export default function VaccinesScreen() {
   const { activeChild } = useContext(AuthContext);
+  const { colors } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
+  const childId = activeChild?.id;
 
   const [vaccines, setVaccines] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -63,13 +66,14 @@ export default function VaccinesScreen() {
 
   /* ---------------- FETCH ---------------- */
   const fetchVaccines = useCallback(async () => {
-    if (!activeChild) return;
+    if (!childId) return;
 
     setLoading(true);
     try {
-      const res = await API.vaccine.get(activeChild.id);
+      const res = await API.vaccine.get(childId);
       if (res.success) {
-        setVaccines(res.data || []);
+        const list = Array.isArray(res.data) ? res.data : [];
+        setVaccines(list);
       } else {
         showAlert({ title: 'Error', message: res.error || 'Failed to fetch vaccines' });
       }
@@ -78,20 +82,20 @@ export default function VaccinesScreen() {
     } finally {
       setLoading(false);
     }
-  }, [activeChild]);
+  }, [childId]);
 
   useEffect(() => {
     fetchVaccines();
   }, [fetchVaccines]);
 
   useEffect(() => {
-    if (!activeChild) return;
+    if (!childId) return;
 
     const fetchRecommendedCatalog = async () => {
       try {
-        const res = await API.vaccine.catalog(activeChild.id, '');
+        const res = await API.vaccine.catalog(childId, '');
         if (res.success) {
-          setRecommendedCatalog(res.data?.data || []);
+          setRecommendedCatalog(Array.isArray(res.data?.data) ? res.data.data : []);
           setCatalogDisclaimer(res.data?.meta?.disclaimer || '');
         }
       } catch (e) {
@@ -99,17 +103,17 @@ export default function VaccinesScreen() {
     };
 
     fetchRecommendedCatalog();
-  }, [activeChild]);
+  }, [childId]);
 
   useEffect(() => {
-    if (!modalVisible || editingId || !activeChild) return;
+    if (!modalVisible || editingId || !childId) return;
 
     const timer = setTimeout(async () => {
       setCatalogLoading(true);
       try {
-        const res = await API.vaccine.catalog(activeChild.id, catalogSearch);
+        const res = await API.vaccine.catalog(childId, catalogSearch);
         if (res.success) {
-          setCatalogItems(res.data?.data || []);
+          setCatalogItems(Array.isArray(res.data?.data) ? res.data.data : []);
           setCatalogDisclaimer(res.data?.meta?.disclaimer || '');
         }
       } finally {
@@ -118,7 +122,7 @@ export default function VaccinesScreen() {
     }, 250);
 
     return () => clearTimeout(timer);
-  }, [modalVisible, editingId, activeChild, catalogSearch]);
+  }, [modalVisible, editingId, childId, catalogSearch]);
 
   /* ---------------- GROUPING ---------------- */
   const sections = [
@@ -232,6 +236,11 @@ export default function VaccinesScreen() {
 
   /* ---------------- SAVE ---------------- */
   const onSave = async () => {
+    if (!childId) {
+      showAlert({ title: 'Error', message: 'Please select a child first.' });
+      return;
+    }
+
     if (!name || !dueDate) {
       showAlert({ title: 'Validation', message: 'Name and Due Date are required' });
       return;
@@ -239,7 +248,7 @@ export default function VaccinesScreen() {
 
     try {
       const payload = {
-        childId: activeChild.id,
+        childId,
         name,
         dueDate: moment(dueDate).format('YYYY-MM-DD'),
         notes,
@@ -321,7 +330,7 @@ export default function VaccinesScreen() {
       ) : (
         <SectionList
           sections={sections}
-          keyExtractor={item => item.id.toString()}
+          keyExtractor={(item, index) => String(item?.id ?? item?._id ?? index)}
           contentContainerStyle={styles.listContent}
           ListHeaderComponent={
             recommendedToAdd.length ? (
@@ -447,10 +456,11 @@ function getDueLabel(daysUntilDue) {
 }
 
 function getDueTone(daysUntilDue) {
-  if (daysUntilDue > 1) return { color: colors.blueTheme };
+  const palette = getActivePalette();
+  if (daysUntilDue > 1) return { color: palette.blueTheme };
   if (daysUntilDue === 1) return { color: '#0284C7' };
   if (daysUntilDue === 0) return { color: '#F59E0B' };
-  return { color: colors.redCancel };
+  return { color: palette.redCancel };
 }
 
 /* ---------------- MODAL COMPONENT ---------------- */
@@ -470,6 +480,8 @@ function AppModal({
   onSave,
   onCancel,
 }) {
+  const modalStyles = useThemedStyles(createModalStyles);
+
   return (
     <Modal visible={visible} transparent animationType="fade">
       <View style={modalStyles.overlay}>
@@ -564,7 +576,7 @@ function AppModal({
 
 /* ---------------- STYLES ---------------- */
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
     padding: hp(15),
@@ -587,6 +599,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: fonts.size.font20,
     fontFamily: fonts.type.semiBold,
+    color: colors.black07,
   },
   selectionActions: {
     flexDirection: 'row',
@@ -703,7 +716,7 @@ const styles = StyleSheet.create({
 
 });
 
-const modalStyles = StyleSheet.create({
+const createModalStyles = (colors) => StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.45)',
@@ -720,6 +733,7 @@ const modalStyles = StyleSheet.create({
   title: {
     fontSize: fonts.size.font16,
     fontFamily: fonts.type.semiBold,
+    color: colors.black07,
     marginBottom: hp(10),
   },
 
@@ -812,4 +826,3 @@ const modalStyles = StyleSheet.create({
   },
 
 });
-

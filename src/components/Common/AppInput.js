@@ -2,8 +2,8 @@ import React from 'react';
 import { View, TextInput, StyleSheet, Text } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { hp, wp } from './HeightWidthRation';
-import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
+import { useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
 
 export default function AppInput({
   value,
@@ -19,6 +19,9 @@ export default function AppInput({
   multiline,
   placeholderTextColor,
 }) {
+  const { colors } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
+
   const getConfigByType = () => {
     switch (type) {
       case 'email':
@@ -92,7 +95,7 @@ export default function AppInput({
 
 /* ---------------- STYLES ---------------- */
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   container: {
     width: '100%',
     marginVertical: hp(10),

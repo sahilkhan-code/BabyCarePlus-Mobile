@@ -27,8 +27,8 @@ import FeedSheet from '../../components/Common/FeedSheet';
 import SleepTrackerSheet from '../../components/Common/SleepTrackerSheet';
 import useDailyTracker from '../../hooks/useDailyTracker';
 import DiaperSheet from '../../components/Common/DiaperSheet';
-import colors from '../../theme/colors';
 import DashboardSkeleton from '../../components/Common/DashboardSkeleton';
+import { useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
 
 
 const getActivityIcon = (type) => {
@@ -62,41 +62,18 @@ const getActivityColor = (type) => {
 export default function DashboardScreen() {
   const navigation = useNavigation();
   const { user, activeChild } = useContext(AuthContext);
+  const { colors } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
 
   const tracker = useDailyTracker();
   const [feedOpen, setFeedOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
   const [diaperOpen, setDiaperOpen] = useState(false);
 
-  if (!activeChild) {
-    return (
-      <View style={styles.emptyContainer}>
-        <Image
-          source={images.babyProfile}
-          resizeMode="contain"
-          style={styles.emptyImage}
-        />
-
-        <Text style={styles.emptyTitle}>No child selected</Text>
-
-        <Text style={styles.emptySubTitle}>
-          Please add or select a child to view the dashboard.
-        </Text>
-
-        <TouchableOpacity
-          onPress={() => navigation.navigate('Profile')}
-          style={styles.emptyButton}
-        >
-          <Text style={styles.emptyButtonText}>
-            Add / Select Child
-          </Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
-
-  const age = calculateAgeText(activeChild.dateOfBirth);
-  const dashboard = useDashboardData(activeChild.id);
+  const age = calculateAgeText(activeChild?.dateOfBirth);
+  const dashboard = useDashboardData(activeChild?.id);
+  const { refetch } = dashboard;
+  const childName = activeChild?.name || 'Baby';
 
   const babyStatus = useMemo(() => {
     const today = dashboard?.today || {};
@@ -117,7 +94,7 @@ export default function DashboardScreen() {
     }
 
     if (lastFeedHrs != null && lastFeedHrs >= 5) {
-      return `${activeChild.name} may be hungry. Last feed was at ${formatLastActivity(last.feedAt)}.`;
+      return `${childName} may be hungry. Last feed was at ${formatLastActivity(last.feedAt)}.`;
     }
     if (lastDiaperHrs != null && lastDiaperHrs >= 5) {
       return `Diaper may be due. Last diaper: ${formatLastActivity(last.diaperAt)}.`;
@@ -126,8 +103,8 @@ export default function DashboardScreen() {
       return `Sleep may be due. Last sleep: ${formatLastActivity(last.sleepAt)}.`;
     }
 
-    return `${activeChild.name} is doing great today. All routines normal.`;
-  }, [dashboard?.today, dashboard?.last, activeChild?.name]);
+    return `${childName} is doing great today. All routines normal.`;
+  }, [dashboard?.today, dashboard?.last, childName]);
 
   const dailySummary = useMemo(() => {
     const today = dashboard?.today || {};
@@ -173,12 +150,39 @@ export default function DashboardScreen() {
 
   useFocusEffect(
     React.useCallback(() => {
-      dashboard.refetch();
-    }, [activeChild?.id])
+      refetch();
+    }, [refetch])
   );
 
   if (dashboard.loading) {
     return <DashboardSkeleton />;
+  }
+
+  if (!activeChild) {
+    return (
+      <View style={styles.emptyContainer}>
+        <Image
+          source={images.babyProfile}
+          resizeMode="contain"
+          style={styles.emptyImage}
+        />
+
+        <Text style={styles.emptyTitle}>No child selected</Text>
+
+        <Text style={styles.emptySubTitle}>
+          Please add or select a child to view the dashboard.
+        </Text>
+
+        <TouchableOpacity
+          onPress={() => navigation.navigate('Profile')}
+          style={styles.emptyButton}
+        >
+          <Text style={styles.emptyButtonText}>
+            Add / Select Child
+          </Text>
+        </TouchableOpacity>
+      </View>
+    );
   }
 
   return (
@@ -190,7 +194,7 @@ export default function DashboardScreen() {
       refreshControl={
         <RefreshControl
           refreshing={dashboard.loading}
-          onRefresh={() => dashboard.refetch()}
+          onRefresh={refetch}
           colors={[colors.blueTheme]}
         />
       }
@@ -453,7 +457,7 @@ export default function DashboardScreen() {
         visible={feedOpen}
         onClose={() => setFeedOpen(false)}
         onSave={() => {
-          dashboard.refetch();
+          refetch();
         }}
       />
 
@@ -462,11 +466,11 @@ export default function DashboardScreen() {
         sleeping={tracker.sleeps.some(s => !s.end)}
         onStart={() => {
           tracker.startSleep();
-          dashboard.refetch();
+          refetch();
         }}
         onStop={() => {
           tracker.stopSleep();
-          dashboard.refetch();
+          refetch();
         }}
         onClose={() => setSleepOpen(false)}
       />
@@ -474,7 +478,7 @@ export default function DashboardScreen() {
         visible={diaperOpen}
         onClose={() => setDiaperOpen(false)}
         onSave={() => {
-          dashboard.refetch();
+          refetch();
         }}
       />
 
@@ -484,7 +488,7 @@ export default function DashboardScreen() {
 
 /* ================= STYLES ================= */
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.backgroundF5F7,
@@ -852,8 +856,8 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     // borderWidth: 0.05,
     zIndex: 999,
-    borderColor: colors.whiteFF,
-    borderWidth: 7, borderColor: Colors.backgroundF5F7,
+    borderColor: Colors.backgroundF5F7,
+    borderWidth: 7,
   },
 
   profileImg: {
