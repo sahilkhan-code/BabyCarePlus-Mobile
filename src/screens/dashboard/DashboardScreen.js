@@ -1,4 +1,4 @@
-import React, { useContext, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -31,6 +31,8 @@ import CaregiverChatSheet from '../../components/Common/CaregiverChatSheet';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import DashboardSkeleton from '../../components/Common/DashboardSkeleton';
 import { useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
+import eventBus from '../../utils/eventBus';
+import { canEditChildData } from '../../utils/childPermissions';
 
 
 const getActivityIcon = (type) => {
@@ -61,6 +63,20 @@ const getActivityColor = (type) => {
   }
 };
 
+const toActorFirstName = (value) => {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const left = raw.includes('@') ? raw.split('@')[0] : raw;
+  const first = left.split(/[.\s_-]+/).filter(Boolean)[0] || left;
+  return first.charAt(0).toUpperCase() + first.slice(1);
+};
+
+const sanitizeActivityLabel = (label) => {
+  const text = String(label || '').trim();
+  if (!text) return text;
+  return text.replace(/\bby\s+(.+)$/i, (_match, actor) => `by ${toActorFirstName(actor)}`);
+};
+
 export default function DashboardScreen() {
   const navigation = useNavigation();
   const { user, activeChild } = useContext(AuthContext);
@@ -77,6 +93,7 @@ export default function DashboardScreen() {
   const dashboard = useDashboardData(activeChild?.id);
   const { refetch } = dashboard;
   const childName = activeChild?.name || 'Baby';
+  const canEditCurrentChild = canEditChildData(activeChild);
 
   const babyStatus = useMemo(() => {
     const today = dashboard?.today || {};
@@ -151,11 +168,30 @@ export default function DashboardScreen() {
     return `Today baby had ${feeds} feeds and slept ${sleepHours} hours. Everything looks normal`;
   }, [dashboard?.today, dashboard?.avg7Days]);
 
+  const safeRecentActivity = useMemo(() => {
+    const rows = Array.isArray(dashboard?.recentActivity) ? dashboard.recentActivity : [];
+    return rows.map((item) => ({
+      ...item,
+      label: sanitizeActivityLabel(item?.label),
+    }));
+  }, [dashboard?.recentActivity]);
+
   useFocusEffect(
     React.useCallback(() => {
       refetch();
     }, [refetch])
   );
+
+  useEffect(() => {
+    const onChildSync = (payload) => {
+      const eventChildId = Number(payload?.childId);
+      if (!activeChild?.id || eventChildId !== Number(activeChild.id)) return;
+      refetch();
+    };
+
+    eventBus.on('CHILD_SYNC', onChildSync);
+    return () => eventBus.off('CHILD_SYNC', onChildSync);
+  }, [activeChild?.id, refetch]);
 
   if (dashboard.loading) {
     return <DashboardSkeleton />;
@@ -225,9 +261,6 @@ export default function DashboardScreen() {
 
         {/* BIG PHOTO */}
         <View style={styles.profileImgOuter}>
-          {
-            console.log('active child', activeChild)
-          }
           <Image
             source={
               activeChild?.profilePic
@@ -371,31 +404,38 @@ export default function DashboardScreen() {
       {/* QUICK ACTIONS */}
       <View style={styles.actionsContainer}>
         <Text style={styles.actionsTitle}>Quick Actions</Text>
+        {!canEditCurrentChild ? (
+          <Text style={styles.viewerHint}>Viewer mode: read-only child data</Text>
+        ) : null}
 
         <View style={styles.actionsGrid}>
-          <ActionButton
-            title="Feed"
-            icon={images['feeding-bottle']}
-            onPress={() => setFeedOpen(true)}
-            backgroundColor="#E3F2FD"
-            style={{ width: '31%', marginBottom: hp(12) }}
-          />
+          {canEditCurrentChild ? (
+            <>
+              <ActionButton
+                title="Feed"
+                icon={images['feeding-bottle']}
+                onPress={() => setFeedOpen(true)}
+                backgroundColor="#E3F2FD"
+                style={{ width: '31%', marginBottom: hp(12) }}
+              />
 
-          <ActionButton
-            title="Sleep"
-            icon={images.sleeping}
-            onPress={() => setSleepOpen(true)}
-            backgroundColor="#E8F5E9"
-            style={{ width: '31%', marginBottom: hp(12) }}
-          />
+              <ActionButton
+                title="Sleep"
+                icon={images.sleeping}
+                onPress={() => setSleepOpen(true)}
+                backgroundColor="#E8F5E9"
+                style={{ width: '31%', marginBottom: hp(12) }}
+              />
 
-          <ActionButton
-            title="Diaper"
-            icon={images.diapers}
-            onPress={() => setDiaperOpen(true)}
-            backgroundColor="#FFF3E0"
-            style={{ width: '31%', marginBottom: hp(12) }}
-          />
+              <ActionButton
+                title="Diaper"
+                icon={images.diapers}
+                onPress={() => setDiaperOpen(true)}
+                backgroundColor="#FFF3E0"
+                style={{ width: '31%', marginBottom: hp(12) }}
+              />
+            </>
+          ) : null}
 
           <ActionButton
             title="Vaccines"
@@ -440,12 +480,12 @@ export default function DashboardScreen() {
           </TouchableOpacity>
         </View>
 
-        {!dashboard.recentActivity || dashboard.recentActivity.length === 0 ? (
+        {!safeRecentActivity.length ? (
           <View style={styles.noActivityBox}>
             <Text style={styles.noActivityText}>No recent activities logged</Text>
           </View>
         ) : (
-          dashboard.recentActivity.slice(0, 5).map((item, index) => {
+          safeRecentActivity.slice(0, 5).map((item, index) => {
             const type = item.type?.toLowerCase() || 'note';
             const icon = getActivityIcon(type);
             const bgColor = getActivityColor(type);
@@ -464,34 +504,38 @@ export default function DashboardScreen() {
           })
         )}
       </View>
-      <FeedSheet
-        visible={feedOpen}
-        onClose={() => setFeedOpen(false)}
-        onSave={() => {
-          refetch();
-        }}
-      />
+      {canEditCurrentChild ? (
+        <>
+          <FeedSheet
+            visible={feedOpen}
+            onClose={() => setFeedOpen(false)}
+            onSave={() => {
+              refetch();
+            }}
+          />
 
-      <SleepTrackerSheet
-        visible={sleepOpen}
-        sleeping={tracker.sleeps.some(s => !s.end)}
-        onStart={() => {
-          tracker.startSleep();
-          refetch();
-        }}
-        onStop={() => {
-          tracker.stopSleep();
-          refetch();
-        }}
-        onClose={() => setSleepOpen(false)}
-      />
-      <DiaperSheet
-        visible={diaperOpen}
-        onClose={() => setDiaperOpen(false)}
-        onSave={() => {
-          refetch();
-        }}
-      />
+          <SleepTrackerSheet
+            visible={sleepOpen}
+            sleeping={tracker.sleeps.some(s => !s.end)}
+            onStart={() => {
+              tracker.startSleep();
+              refetch();
+            }}
+            onStop={() => {
+              tracker.stopSleep();
+              refetch();
+            }}
+            onClose={() => setSleepOpen(false)}
+          />
+          <DiaperSheet
+            visible={diaperOpen}
+            onClose={() => setDiaperOpen(false)}
+            onSave={() => {
+              refetch();
+            }}
+          />
+        </>
+      ) : null}
 
       <CaregiverChatSheet
         visible={chatOpen}
@@ -723,6 +767,12 @@ const createStyles = (colors) => StyleSheet.create({
     fontSize: Fonts.size.font16,
     marginTop: hp(5),
     fontFamily: Fonts.type.semiBold,
+  },
+  viewerHint: {
+    marginTop: hp(4),
+    color: Colors.grey69,
+    fontSize: Fonts.size.font12,
+    fontFamily: Fonts.type.medium,
   },
 
   actionsGrid: {

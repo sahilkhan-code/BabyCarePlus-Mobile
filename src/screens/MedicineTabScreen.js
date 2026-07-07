@@ -24,6 +24,7 @@ import DraggableFab from '../components/DraggableFab';
 import { CustomActions } from '../components/Common/customActions';
 import fonts from '../theme/fonts';
 import { hp, wp } from '../components/Common/HeightWidthRation';
+import { canEditChildData } from '../utils/childPermissions';
 
 function SegmentBar({ summary }) {
   const total = Math.max(1, Number(summary.total || 0));
@@ -49,6 +50,7 @@ function SegmentBar({ summary }) {
 
 export default function MedicineTabScreen({ navigation }) {
   const { activeChild } = useContext(AuthContext);
+  const canEditCurrentChild = canEditChildData(activeChild);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingMedicine, setEditingMedicine] = useState(null);
   const [actionsVisible, setActionsVisible] = useState(false);
@@ -65,6 +67,7 @@ export default function MedicineTabScreen({ navigation }) {
   );
 
   const openGive = (dose, medicine) => {
+    if (!canEditCurrentChild) return;
     navigation.navigate('GiveDose', {
       doseId: dose?.id || null,
       childId: activeChild?.id,
@@ -79,6 +82,7 @@ export default function MedicineTabScreen({ navigation }) {
   };
 
   const openActions = (medicine) => {
+    if (!canEditCurrentChild) return;
     setSelectedMedicine(medicine);
     setActionsVisible(true);
   };
@@ -119,9 +123,11 @@ export default function MedicineTabScreen({ navigation }) {
           <Text style={styles.title}>Medicine</Text>
         </View>
         <View style={styles.headerActions}>
-          <TouchableOpacity style={styles.logBtn} onPress={() => openGive(nextAttentionDose)}>
-            <Text style={styles.logBtnText}>+ Log Dose</Text>
-          </TouchableOpacity>
+          {canEditCurrentChild ? (
+            <TouchableOpacity style={styles.logBtn} onPress={() => openGive(nextAttentionDose)}>
+              <Text style={styles.logBtnText}>+ Log Dose</Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
             style={styles.moreBtn}
             onPress={() => navigation.navigate('MedicineHistory', { medicineId: null })}
@@ -140,15 +146,19 @@ export default function MedicineTabScreen({ navigation }) {
         <SegmentBar summary={summary} />
 
         <Text style={styles.sectionLabel}>Needs Attention</Text>
-        <UrgentCarousel missed={missed} upcoming={upcoming} onDosePress={openGive} />
+        <UrgentCarousel
+          missed={missed}
+          upcoming={upcoming}
+          onDosePress={canEditCurrentChild ? openGive : undefined}
+        />
 
         <Text style={styles.sectionLabel}>Active Medicines</Text>
         {medicines.map((item) => (
           <MedicineCard
             key={item.id}
             medicine={item}
-            onGive={openGive}
-            onLongPress={openActions}
+            onGive={canEditCurrentChild ? openGive : undefined}
+            onLongPress={canEditCurrentChild ? openActions : undefined}
             onTimeline={() =>
               navigation.navigate('GiveDose', {
                 medicineId: item.id,
@@ -166,31 +176,35 @@ export default function MedicineTabScreen({ navigation }) {
         ) : null}
       </ScrollView>
 
-      <DraggableFab
-        onPress={() => {
-          setEditingMedicine(null);
-          setSheetOpen(true);
-        }}
-        topInset={hp(100)}
-        bottomInset={hp(86)}
-        backgroundColor={colors.bluetheme}
-        textColor={colors.white}
-      />
+      {canEditCurrentChild ? (
+        <DraggableFab
+          onPress={() => {
+            setEditingMedicine(null);
+            setSheetOpen(true);
+          }}
+          topInset={hp(100)}
+          bottomInset={hp(86)}
+          backgroundColor={colors.bluetheme}
+          textColor={colors.white}
+        />
+      ) : null}
 
-      <CustomActions
-        visible={actionsVisible}
-        title="Medicine Actions"
-        options={[
-          { label: 'Edit', onPress: openEditMedicine },
-          { label: 'Delete', destructive: true, onPress: deleteMedicine },
-        ]}
-        onCancel={() => {
-          setActionsVisible(false);
-          setSelectedMedicine(null);
-        }}
-      />
+      {canEditCurrentChild ? (
+        <CustomActions
+          visible={actionsVisible}
+          title="Medicine Actions"
+          options={[
+            { label: 'Edit', onPress: openEditMedicine },
+            { label: 'Delete', destructive: true, onPress: deleteMedicine },
+          ]}
+          onCancel={() => {
+            setActionsVisible(false);
+            setSelectedMedicine(null);
+          }}
+        />
+      ) : null}
       <AddMedicineSheet
-        visible={sheetOpen}
+        visible={canEditCurrentChild && sheetOpen}
         onClose={() => {
           setSheetOpen(false);
           setEditingMedicine(null);

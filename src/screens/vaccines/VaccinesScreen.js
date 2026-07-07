@@ -25,6 +25,8 @@ import { showAlert } from '../../context/AlertContext';
 import DraggableFab from '../../components/DraggableFab';
 import CardSkeleton from '../../components/Common/CardSkeleton';
 import { getActivePalette, useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
+import eventBus from '../../utils/eventBus';
+import { canEditChildData } from '../../utils/childPermissions';
 
 
 export default function VaccinesScreen() {
@@ -32,6 +34,7 @@ export default function VaccinesScreen() {
   const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const childId = activeChild?.id;
+  const canEditCurrentChild = canEditChildData(activeChild);
 
   const [vaccines, setVaccines] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -89,6 +92,17 @@ export default function VaccinesScreen() {
   }, [fetchVaccines]);
 
   useEffect(() => {
+    const onChildSync = (payload) => {
+      const eventChildId = Number(payload?.childId);
+      if (!childId || eventChildId !== Number(childId)) return;
+      fetchVaccines();
+    };
+
+    eventBus.on('CHILD_SYNC', onChildSync);
+    return () => eventBus.off('CHILD_SYNC', onChildSync);
+  }, [childId, fetchVaccines]);
+
+  useEffect(() => {
     if (!childId) return;
 
     const fetchRecommendedCatalog = async () => {
@@ -142,6 +156,7 @@ export default function VaccinesScreen() {
   }, [recommendedCatalog, vaccines]);
 
   const openQuickAdd = (item) => {
+    if (!canEditCurrentChild) return;
     setEditingId(null);
     setName(item?.name || '');
     setDueDate(item?.dueDate || '');
@@ -157,6 +172,7 @@ export default function VaccinesScreen() {
   };
 
   const startSelection = (item) => {
+    if (!canEditCurrentChild) return;
     setSelectionMode(true);
     setSelectedIds([item.id]);
   };
@@ -188,6 +204,7 @@ export default function VaccinesScreen() {
 
   /* ---------------- ACTIONS ---------------- */
   const openEdit = () => {
+    if (!canEditCurrentChild) return;
     if (!selectedVaccine) return;
 
     setEditingId(selectedVaccine.id);
@@ -199,6 +216,7 @@ export default function VaccinesScreen() {
   };
 
   const markTaken = async () => {
+    if (!canEditCurrentChild) return;
     try {
       const res = await API.vaccine.markTaken(selectedVaccine.id);
       if (res.success) {
@@ -213,6 +231,7 @@ export default function VaccinesScreen() {
   };
 
   const deleteVaccine = async () => {
+    if (!canEditCurrentChild) return;
     showAlert({
       title: 'Delete Vaccine?',
       message: 'This will permanently remove this record.',
@@ -236,6 +255,7 @@ export default function VaccinesScreen() {
 
   /* ---------------- SAVE ---------------- */
   const onSave = async () => {
+    if (!canEditCurrentChild) return;
     if (!childId) {
       showAlert({ title: 'Error', message: 'Please select a child first.' });
       return;
@@ -295,16 +315,18 @@ export default function VaccinesScreen() {
 
   return (
     <View style={styles.container}>
-      <DraggableFab
-        onPress={() => setModalVisible(true)}
-        topInset={hp(90)}
-        bottomInset={hp(95)}
-      />
+      {canEditCurrentChild ? (
+        <DraggableFab
+          onPress={() => setModalVisible(true)}
+          topInset={hp(90)}
+          bottomInset={hp(95)}
+        />
+      ) : null}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>
           {selectionMode ? `${selectedIds.length} selected` : 'Vaccines'}
         </Text>
-        {selectionMode ? (
+        {selectionMode && canEditCurrentChild ? (
           <View style={styles.selectionActions}>
             <TouchableOpacity style={styles.selectionDeleteBtn} onPress={deleteSelectedVaccines}>
               <Text style={styles.selectionDeleteText}>Delete</Text>
@@ -352,12 +374,14 @@ export default function VaccinesScreen() {
                         {item.recommendedAgeLabel} · {getDueLabel(item.daysUntilDue)}
                       </Text>
                     </View>
-                    <TouchableOpacity
-                      style={styles.recommendedAddBtn}
-                      onPress={() => openQuickAdd(item)}
-                    >
-                      <Text style={styles.recommendedAddText}>Add</Text>
-                    </TouchableOpacity>
+                    {canEditCurrentChild ? (
+                      <TouchableOpacity
+                        style={styles.recommendedAddBtn}
+                        onPress={() => openQuickAdd(item)}
+                      >
+                        <Text style={styles.recommendedAddText}>Add</Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
                 ))}
               </LinearGradient>
@@ -384,14 +408,16 @@ export default function VaccinesScreen() {
               selectable={selectionMode}
               selected={selectedIds.includes(item.id)}
               onPress={() => {
-                if (selectionMode) {
+                if (selectionMode && canEditCurrentChild) {
                   toggleSelect(item.id);
                 } else {
+                  if (!canEditCurrentChild) return;
                   setSelectedVaccine(item);
                   setActionsVisible(true);
                 }
               }}
               onLongPress={() => {
+                if (!canEditCurrentChild) return;
                 if (selectionMode) {
                   toggleSelect(item.id);
                 } else {
@@ -404,7 +430,7 @@ export default function VaccinesScreen() {
       )}
 
       <AppModal
-        visible={modalVisible}
+        visible={canEditCurrentChild && modalVisible}
         editingId={editingId}
         name={name}
         dueDate={dueDate}
@@ -421,29 +447,31 @@ export default function VaccinesScreen() {
       />
 
       {/* ACTION SHEET */}
-      <CustomActions
-        visible={actionsVisible}
-        title="Vaccine Actions"
-        options={[
-          selectedVaccine?.status !== 'TAKEN' && {
-            label: 'Mark as Taken',
-            onPress: markTaken,
-          },
-          {
-            label: 'Edit',
-            onPress: openEdit,
-          },
-          {
-            label: 'Delete',
-            destructive: true,
-            onPress: deleteVaccine,
-          },
-        ].filter(Boolean)}
-        onCancel={() => {
-          setActionsVisible(false);
-          setSelectedVaccine(null);
-        }}
-      />
+      {canEditCurrentChild ? (
+        <CustomActions
+          visible={actionsVisible}
+          title="Vaccine Actions"
+          options={[
+            selectedVaccine?.status !== 'TAKEN' && {
+              label: 'Mark as Taken',
+              onPress: markTaken,
+            },
+            {
+              label: 'Edit',
+              onPress: openEdit,
+            },
+            {
+              label: 'Delete',
+              destructive: true,
+              onPress: deleteVaccine,
+            },
+          ].filter(Boolean)}
+          onCancel={() => {
+            setActionsVisible(false);
+            setSelectedVaccine(null);
+          }}
+        />
+      ) : null}
     </View>
   );
 }

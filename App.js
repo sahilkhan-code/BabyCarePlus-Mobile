@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Provider } from 'react-redux';
 import {
@@ -38,6 +38,12 @@ import { trackScreenView, setAnalyticsUser } from './src/services/analyticsServi
 import { recordError, setCrashUser } from './src/services/crashService';
 import { AuthContext } from './src/context/AuthContext';
 import { AppThemeProvider, useAppTheme } from './src/context/AppThemeContext';
+import API from './src/api';
+import eventBus from './src/utils/eventBus';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { showAlert } from './src/context/AlertContext';
+
+const PENDING_INVITE_TOKEN_KEY = 'PENDING_INVITE_TOKEN';
 
 const navigationRef = createNavigationContainerRef();
 
@@ -95,7 +101,7 @@ const navigateFromNotification = (payload = {}) => {
 function AppWithModals() {
   const { loading, message } = useLoader();
   const { alert, handleConfirm, handleCancel } = useAlert();
-  const { user, token, isUnlocked } = useContext(AuthContext);
+  const { user, token, isUnlocked, activeChild, switchChild } = useContext(AuthContext);
   const { colors, isDark } = useAppTheme();
   const lastScreenName = useRef('');
 
@@ -106,6 +112,52 @@ function AppWithModals() {
     message: '',
     playStoreUrl: '',
   });
+
+  const processInviteToken = useCallback(async (inviteToken) => {
+    const tokenValue = String(inviteToken || '').trim();
+    if (!tokenValue) return;
+
+    if (!token || !isUnlocked) {
+      await AsyncStorage.setItem(PENDING_INVITE_TOKEN_KEY, tokenValue);
+      eventBus.emit('INVITE_TOKEN_RECEIVED', { token: tokenValue, pending: true });
+      return;
+    }
+
+    const res = await API.children.acceptInvite(tokenValue);
+    if (res.success) {
+      const acceptedChildId = Number(res?.data?.data?.childId || 0);
+      const listRes = await API.children.list();
+      if (listRes.success) {
+        const rows = Array.isArray(listRes.data) ? listRes.data : [];
+        const acceptedChild = acceptedChildId
+          ? rows.find((c) => Number(c.id) === acceptedChildId)
+          : null;
+
+        if (acceptedChild && Number(activeChild?.id) !== Number(acceptedChild.id)) {
+          await switchChild(acceptedChild);
+        }
+        eventBus.emit('CHILDREN_UPDATED', { children: rows, acceptedChildId });
+      }
+
+      await AsyncStorage.removeItem(PENDING_INVITE_TOKEN_KEY);
+      showAlert({ title: 'Invite accepted', message: 'Child collaboration added to your account.' });
+      eventBus.emit('INVITE_TOKEN_RECEIVED', { token: tokenValue, accepted: true });
+    } else {
+      showAlert({ title: 'Invite failed', message: res.error || 'Could not accept invite' });
+      eventBus.emit('INVITE_TOKEN_RECEIVED', { token: tokenValue, accepted: false });
+    }
+  }, [token, isUnlocked, activeChild?.id, switchChild]);
+
+  const parseInviteTokenFromUrl = (url) => {
+    if (!url) return null;
+    try {
+      const parsed = new URL(url);
+      return parsed.searchParams.get('token');
+    } catch {
+      const match = String(url).match(/[?&]token=([^&]+)/i);
+      return match ? decodeURIComponent(match[1]) : null;
+    }
+  };
 
   useEffect(() => {
     const initVersionCheck = async () => {
@@ -153,6 +205,34 @@ function AppWithModals() {
       unsubscribeNotifee();
     };
   }, [token, isUnlocked]);
+
+  useEffect(() => {
+    const handleUrl = async ({ url }) => {
+      const inviteToken = parseInviteTokenFromUrl(url);
+      if (!inviteToken) return;
+      await processInviteToken(inviteToken);
+    };
+
+    Linking.getInitialURL().then(async (url) => {
+      const inviteToken = parseInviteTokenFromUrl(url);
+      if (!inviteToken) return;
+      await processInviteToken(inviteToken);
+    });
+
+    const sub = Linking.addEventListener('url', handleUrl);
+    return () => sub.remove();
+  }, [processInviteToken]);
+
+  useEffect(() => {
+    if (!token || !isUnlocked) return;
+    const consumePending = async () => {
+      const pendingToken = await AsyncStorage.getItem(PENDING_INVITE_TOKEN_KEY);
+      if (pendingToken) {
+        await processInviteToken(pendingToken);
+      }
+    };
+    consumePending();
+  }, [token, isUnlocked, processInviteToken]);
 
   const baseTheme = isDark ? DarkTheme : DefaultTheme;
   const navigationTheme = {

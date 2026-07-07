@@ -29,6 +29,8 @@ import moment from 'moment';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { groupLast7Days } from '../../utils/historyChartHelper'
 import DraggableFab from '../../components/DraggableFab';
+import eventBus from '../../utils/eventBus';
+import { canEditChildData } from '../../utils/childPermissions';
 
 
 const MAIN_TABS = ['All', 'Feeding', 'Sleep', 'Diaper'];
@@ -115,9 +117,18 @@ const mergeNursingNoteWithSplit = (userNote, leftSec, rightSec) => {
   return splitLine;
 };
 
+const formatLoggedBy = (value) => {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const left = raw.includes('@') ? raw.split('@')[0] : raw;
+  const firstToken = left.split(/[.\s_-]+/).filter(Boolean)[0] || left;
+  return firstToken.charAt(0).toUpperCase() + firstToken.slice(1);
+};
+
 export default function HistoryScreen() {
 
   const { activeChild } = useContext(AuthContext);
+  const canEditCurrentChild = canEditChildData(activeChild);
   const getLast10DaysRange = () => {
     const end = new Date();
     const start = new Date();
@@ -186,7 +197,22 @@ export default function HistoryScreen() {
     loadData();
   }, [activeChild, loadData]);
 
+  useEffect(() => {
+    const onChildSync = (payload) => {
+      const eventChildId = Number(payload?.childId);
+      if (!activeChild?.id || eventChildId !== Number(activeChild.id)) return;
+      loadData();
+    };
+
+    eventBus.on('CHILD_SYNC', onChildSync);
+    return () => eventBus.off('CHILD_SYNC', onChildSync);
+  }, [activeChild?.id, loadData]);
+
   const saveDiaper = async payload => {
+    if (!canEditCurrentChild) {
+      showAlert({ title: 'Read-only access', message: 'Viewer can only view child activity logs.' });
+      return;
+    }
     try {
       const res = await API.diaper?.manualAdd?.({
         childId: activeChild.id,
@@ -263,6 +289,10 @@ export default function HistoryScreen() {
 
 
   const saveFeed = async payload => {
+    if (!canEditCurrentChild) {
+      showAlert({ title: 'Read-only access', message: 'Viewer can only view child activity logs.' });
+      return;
+    }
     try {
       const res = await API.feeding.manualAdd({
         childId: activeChild.id,
@@ -287,6 +317,10 @@ export default function HistoryScreen() {
   };
 
   const saveSleep = async payload => {
+    if (!canEditCurrentChild) {
+      showAlert({ title: 'Read-only access', message: 'Viewer can only view child activity logs.' });
+      return;
+    }
     try {
       const res = await API.sleep.manualAdd({
         childId: activeChild.id,
@@ -329,7 +363,7 @@ export default function HistoryScreen() {
             payload: f,
             time: new Date(f.startedAt),
             title: getFeedTitle(f),
-            subtitle: getFeedSubtitle(f),
+            subtitle: `${getFeedSubtitle(f)}${f.createdByName ? ` - by ${formatLoggedBy(f.createdByName)}` : ''}`,
             note: getUserNoteWithoutSplit(f.note),
           });
         });
@@ -343,7 +377,7 @@ export default function HistoryScreen() {
           payload: s,
           time: new Date(s.startedAt),
           title: 'Sleep',
-          subtitle: `${Math.round((s.durationSec || 0) / 60)} min / ${((s.durationSec || 0) / 3600).toFixed(1)} hrs`,
+          subtitle: `${Math.round((s.durationSec || 0) / 60)} min / ${((s.durationSec || 0) / 3600).toFixed(1)} hrs${s.createdByName ? ` - by ${formatLoggedBy(s.createdByName)}` : ''}`,
           note: s.note,
         });
       });
@@ -542,18 +576,20 @@ export default function HistoryScreen() {
 
   return (
     <View style={styles.container}>
-      <DraggableFab
-        onPress={() => setShowAddModal(true)}
-        topInset={hp(90)}
-        bottomInset={hp(95)}
-      />
+      {canEditCurrentChild ? (
+        <DraggableFab
+          onPress={() => setShowAddModal(true)}
+          topInset={hp(90)}
+          bottomInset={hp(95)}
+        />
+      ) : null}
 
 
       {/* <View style={styles.topBar}>
       </View> */}
 
       <ManualAddModal
-        visible={showAddModal}
+        visible={canEditCurrentChild && showAddModal}
         onClose={() => setShowAddModal(false)}
         dateTime={manualDate}
         setDateTime={setManualDate}
@@ -721,7 +757,7 @@ export default function HistoryScreen() {
                 )}
                 <TimelineCard
                   item={item}
-                  onLongPress={() => openActions(item)}
+                  onLongPress={canEditCurrentChild ? () => openActions(item) : undefined}
                 />
               </View>
             );
@@ -777,22 +813,24 @@ export default function HistoryScreen() {
         />
       </ScrollView>
 
-      <CustomActions
-        visible={showActions}
-        title="Actions"
-        onCancel={() => setShowActions(false)}
-        options={[
-          { label: 'Edit', icon: 'pencil', onPress: () => openEdit(actionItem) },
-          {
-            label: 'Delete',
-            icon: 'delete',
-            destructive: true,
-            onPress: () => deleteItem(actionItem),
-          },
-        ]}
-      />
+      {canEditCurrentChild ? (
+        <CustomActions
+          visible={showActions}
+          title="Actions"
+          onCancel={() => setShowActions(false)}
+          options={[
+            { label: 'Edit', icon: 'pencil', onPress: () => openEdit(actionItem) },
+            {
+              label: 'Delete',
+              icon: 'delete',
+              destructive: true,
+              onPress: () => deleteItem(actionItem),
+            },
+          ]}
+        />
+      ) : null}
 
-      <Modal visible={editVisible} transparent animationType="slide">
+      <Modal visible={canEditCurrentChild && editVisible} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modal}>
             <Text style={styles.modalTitle}>Edit</Text>
@@ -919,5 +957,4 @@ export default function HistoryScreen() {
     </View>
   );
 }
-
 

@@ -70,6 +70,12 @@ const API = {
     delete: (id) => del(`/children/${id}`),
     getMessages: (childId) => get(`/children/${childId}/messages`, { hideLoader: true }),
     sendMessage: (childId, message) => post(`/children/${childId}/messages`, { message }),
+    members: (childId) => get(`/children/${childId}/members`, { hideLoader: true }),
+    invite: (childId, payload) => post(`/children/${childId}/invites`, payload),
+    updateMemberRole: (childId, memberUserId, payload) =>
+      patch(`/children/${childId}/members/${memberUserId}`, payload),
+    removeMember: (childId, memberUserId) => del(`/children/${childId}/members/${memberUserId}`),
+    acceptInvite: (token) => post('/children/invites/accept', { token }),
   },
 
   /* ---------------- GROWTH ---------------- */
