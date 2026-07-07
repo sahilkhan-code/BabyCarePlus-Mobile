@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import {
     View,
     Text,
@@ -22,8 +22,6 @@ import TrackerTimer from './TrackerTimer';
 import { showAlert } from '../../context/AlertContext';
 
 const { SleepModule } = NativeModules;
-
-const AUTO_STOP_SECONDS = 14 * 60 * 60;
 
 export default function SleepTrackerSheet({
     visible,
@@ -75,16 +73,16 @@ export default function SleepTrackerSheet({
             } catch (e) { }
         };
         sync();
-    }, [visible]);
-
-    const formatTime = () => {
-        const h = Math.floor(seconds / 3600);
-        const m = Math.floor((seconds % 3600) / 60);
-        const s = seconds % 60;
-        return `${h.toString().padStart(2, '0')}:${m
-            .toString()
-            .padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-    };
+    }, [
+        visible,
+        setPaused,
+        setPausedAtMs,
+        setRunning,
+        setSeconds,
+        setSessionId,
+        setStartEpochMs,
+        setPausedDurationMs,
+    ]);
 
     const startSleep = async () => {
         try {

@@ -27,6 +27,8 @@ import FeedSheet from '../../components/Common/FeedSheet';
 import SleepTrackerSheet from '../../components/Common/SleepTrackerSheet';
 import useDailyTracker from '../../hooks/useDailyTracker';
 import DiaperSheet from '../../components/Common/DiaperSheet';
+import CaregiverChatSheet from '../../components/Common/CaregiverChatSheet';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import DashboardSkeleton from '../../components/Common/DashboardSkeleton';
 import { useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
 
@@ -69,6 +71,7 @@ export default function DashboardScreen() {
   const [feedOpen, setFeedOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
   const [diaperOpen, setDiaperOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
 
   const age = calculateAgeText(activeChild?.dateOfBirth);
   const dashboard = useDashboardData(activeChild?.id);
@@ -201,13 +204,21 @@ export default function DashboardScreen() {
     >
 
       {/* GREETING */}
-      <View style={styles.greetingContainer}>
-        <Text style={styles.greetingText}>
-          Hello, {user?.name}
-        </Text>
-        <Text style={styles.greetingSubText}>
-          Here's what's happening today.
-        </Text>
+      <View style={styles.greetingRow}>
+        <View style={styles.greetingContainer}>
+          <Text style={styles.greetingText}>
+            Hello, {user?.name}
+          </Text>
+          <Text style={styles.greetingSubText}>
+            Here's what's happening today.
+          </Text>
+        </View>
+        <TouchableOpacity
+          style={styles.chatBtn}
+          onPress={() => setChatOpen(true)}
+        >
+          <Icon name="message-text-outline" size={22} color={colors.blueTheme} />
+        </TouchableOpacity>
       </View>
 
       <View style={styles.profileSection}>
@@ -482,6 +493,11 @@ export default function DashboardScreen() {
         }}
       />
 
+      <CaregiverChatSheet
+        visible={chatOpen}
+        onClose={() => setChatOpen(false)}
+      />
+
     </ScrollView>
   );
 }
@@ -498,8 +514,25 @@ const createStyles = (colors) => StyleSheet.create({
     padding: hp(16),
   },
 
-  greetingContainer: {
+  greetingRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
     marginBottom: hp(12),
+  },
+
+  greetingContainer: {
+    flex: 1,
+  },
+
+  chatBtn: {
+    width: hp(40),
+    height: hp(40),
+    borderRadius: hp(20),
+    backgroundColor: Colors.blue2FF || '#EFF6FF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: wp(8),
   },
 
   greetingText: {

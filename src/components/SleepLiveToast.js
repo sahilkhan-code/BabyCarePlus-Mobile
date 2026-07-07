@@ -1,4 +1,4 @@
-import React, { useContext, useEffect } from 'react';
+import React, { useCallback, useContext, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, AppState } from 'react-native';
 import { SleepRunningContext } from '../context/SleepRunningContext';
 import { NativeModules } from 'react-native';
@@ -21,7 +21,7 @@ export default function SleepLiveToast({ navigation }) {
     } = useContext(SleepRunningContext);
 
 
-    const syncFromNative = async () => {
+    const syncFromNative = useCallback(async () => {
         try {
             if (!SleepModule) return;
             const res = await SleepModule.getCurrentTimer();
@@ -37,12 +37,12 @@ export default function SleepLiveToast({ navigation }) {
                 setRunning(false);
             }
         } catch (e) { }
-    };
+    }, [setPaused, setRunning, setSeconds, setSessionId]);
 
     /* sync on mount */
     useEffect(() => {
         syncFromNative();
-    }, []);
+    }, [syncFromNative]);
 
     /* sync when app returns from background */
     useEffect(() => {
@@ -53,14 +53,14 @@ export default function SleepLiveToast({ navigation }) {
         });
 
         return () => sub.remove();
-    }, []);
+    }, [syncFromNative]);
 
     useEffect(() => {
         if (!running) return;
 
         const t = setInterval(syncFromNative, 2000);
         return () => clearInterval(t);
-    }, [running]);
+    }, [running, syncFromNative]);
 
     if (!running) return null;
 

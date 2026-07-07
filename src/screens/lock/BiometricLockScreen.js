@@ -1,4 +1,4 @@
-import React, { useEffect, useContext } from 'react';
+import React, { useCallback, useEffect, useContext } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import AppButton from '../../components/Common/AppButton';
 import { authenticateBiometric } from '../../services/biometric';
@@ -10,17 +10,17 @@ import { wp, hp } from '../../components/Common/HeightWidthRation';
 export default function BiometricLockScreen({ navigation }) {
   const { setIsUnlocked } = useContext(AuthContext);
 
-  const unlock = async () => {
+  const unlock = useCallback(async () => {
     const ok = await authenticateBiometric();
     if (ok) {
       setIsUnlocked(true);
       navigation.replace('Home');
     }
-  };
+  }, [navigation, setIsUnlocked]);
 
   useEffect(() => {
     unlock();
-  }, []);
+  }, [unlock]);
 
   return (
     <View style={styles.container}>

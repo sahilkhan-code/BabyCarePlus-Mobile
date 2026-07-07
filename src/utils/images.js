@@ -1,4 +1,4 @@
-export default images = {
+const images = {
     "babyCare": require('../res/babyCare.png'),
     "babyProfile": require('../res/babyProfile.png'),
     "back": require('../res/back.png'),
@@ -34,4 +34,6 @@ export default images = {
     'stage7': require('../res/stage7.jpg'),
     'stage8': require('../res/stage8.jpg'),
     'stage9': require('../res/stage9.jpg'),
-}
+};
+
+export default images;

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, TouchableOpacity, StyleSheet } from 'react-native';
 import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
@@ -18,16 +18,16 @@ const TrackerTimer = ({
     const [displaySeconds, setDisplaySeconds] = useState(initialSeconds);
     const timerRef = useRef(null);
 
-    const computeSeconds = () => {
+    const computeSeconds = useCallback(() => {
         if (!startEpochMs) return initialSeconds || 0;
         const now = paused && pausedAtMs ? pausedAtMs : Date.now();
         const elapsedMs = Math.max(0, now - startEpochMs - (pausedDurationMs || 0));
         return Math.floor(elapsedMs / 1000);
-    };
+    }, [initialSeconds, paused, pausedAtMs, pausedDurationMs, startEpochMs]);
 
     useEffect(() => {
         setDisplaySeconds(computeSeconds());
-    }, [initialSeconds, startEpochMs, pausedAtMs, pausedDurationMs, running, paused]);
+    }, [computeSeconds, initialSeconds, startEpochMs, pausedAtMs, pausedDurationMs, running, paused]);
 
     useEffect(() => {
         if (!running) {
@@ -40,7 +40,7 @@ const TrackerTimer = ({
         }, 500);
 
         return () => clearInterval(timerRef.current);
-    }, [running, paused, startEpochMs, pausedAtMs, pausedDurationMs]);
+    }, [computeSeconds, running, paused, startEpochMs, pausedAtMs, pausedDurationMs]);
 
     const formatTime = (totalSeconds) => {
         const h = Math.floor(totalSeconds / 3600);

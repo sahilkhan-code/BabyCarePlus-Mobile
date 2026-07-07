@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   TextInput,
   Image,
   RefreshControl,
+  Switch,
 } from 'react-native';
 
 
@@ -27,7 +28,7 @@ import { useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
 
 
 export default function NotesScreen() {
-  const { user } = useContext(AuthContext);
+  const { activeChild, user } = useContext(AuthContext);
   const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const modalStyles = useThemedStyles(createModalStyles);
@@ -39,6 +40,7 @@ export default function NotesScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
+  const [isShared, setIsShared] = useState(false);
 
   const [mode, setMode] = useState('ADD'); // ADD | VIEW | EDIT
   const [editingId, setEditingId] = useState(null);
@@ -50,25 +52,25 @@ export default function NotesScreen() {
   const [selectedIds, setSelectedIds] = useState([]);
 
   /* ---------------- FETCH NOTES ---------------- */
-  const fetchNotes = async () => {
+  const fetchNotes = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await API.notes.get();
-      if (res.success) {
-        setNotes(res.data || []);
+      const scopedRes = await API.notes.get(activeChild?.id || null);
+      if (scopedRes.success) {
+        setNotes(scopedRes.data || []);
       } else {
-        showAlert({ title: 'Error', message: res.error || 'Failed to fetch notes' });
+        showAlert({ title: 'Error', message: scopedRes.error || 'Failed to fetch notes' });
       }
     } catch (e) {
       showAlert({ title: 'Error', message: 'Something went wrong' });
     } finally {
       setLoading(false);
     }
-  };
+  }, [activeChild?.id]);
 
   useEffect(() => {
     fetchNotes();
-  }, []);
+  }, [fetchNotes]);
 
   /* ---------------- ADD / EDIT NOTE ---------------- */
   const onSave = async () => {
@@ -80,9 +82,14 @@ export default function NotesScreen() {
     try {
       let res;
       if (mode === 'EDIT' && editingId) {
-        res = await API.notes.update(editingId, { title, content });
+        res = await API.notes.update(editingId, { title, content, isShared });
       } else {
-        res = await API.notes.add({ title, content });
+        res = await API.notes.add({
+          title,
+          content,
+          childId: activeChild?.id || null,
+          isShared: Boolean(activeChild?.id) && isShared,
+        });
       }
 
       if (res.success) {
@@ -148,6 +155,7 @@ export default function NotesScreen() {
   const resetModal = () => {
     setTitle('');
     setContent('');
+    setIsShared(false);
     setEditingId(null);
     setSelectedNote(null);
     setMode('ADD');
@@ -216,6 +224,7 @@ export default function NotesScreen() {
                 } else {
                   setTitle(item.title);
                   setContent(item.content);
+                  setIsShared(Boolean(item.isShared));
                   setReadVisible(true);
                 }
               }}
@@ -236,6 +245,14 @@ export default function NotesScreen() {
                   <Text style={styles.checkMark}>{selectedIds.includes(item.id) ? '✓' : ''}</Text>
                 </View>
               ) : null}
+              <View style={styles.noteMetaRow}>
+                <Text style={styles.noteMetaText}>
+                  {item.isShared ? `Shared with ${item.child?.name || 'caregivers'}` : 'Private note'}
+                </Text>
+                {item.userId !== user?.id ? (
+                  <Text style={styles.noteMetaText}>By {item.user?.name || 'Caregiver'}</Text>
+                ) : null}
+              </View>
               <Text style={styles.noteTitle}>{item.title}</Text>
               <Text numberOfLines={3} style={styles.noteContent}>
                 {item.content}
@@ -277,6 +294,23 @@ export default function NotesScreen() {
               style={styles.noteContentInput}
             />
 
+            {activeChild?.id ? (
+              <View style={styles.shareRow}>
+                <View style={styles.shareCopy}>
+                  <Text style={styles.shareTitle}>Share with caregivers</Text>
+                  <Text style={styles.shareHint}>
+                    Shared notes are visible to caregivers for {activeChild?.name || 'this child'}.
+                  </Text>
+                </View>
+                <Switch
+                  value={isShared}
+                  onValueChange={setIsShared}
+                  trackColor={{ false: colors.greyD1, true: colors.blueTheme }}
+                  thumbColor={isShared ? colors.blueTheme : colors.whiteFF}
+                />
+              </View>
+            ) : null}
+
             <View style={modalStyles.footer}>
               <TouchableOpacity style={modalStyles.cancelBtn} onPress={resetModal}>
                 <Text style={modalStyles.cancelText}>{mode === 'VIEW' ? 'Close' : 'Cancel'}</Text>
@@ -306,6 +340,7 @@ export default function NotesScreen() {
             <Text style={readStyles.readTitle} numberOfLines={2}>
               {title}
             </Text>
+            <Text style={readStyles.readMeta}>{isShared ? 'Shared note' : 'Private note'}</Text>
           </View>
 
           <View style={readStyles.contentContainer}>
@@ -330,6 +365,7 @@ export default function NotesScreen() {
               setEditingId(selectedNote.id);
               setTitle(selectedNote.title);
               setContent(selectedNote.content);
+              setIsShared(Boolean(selectedNote.isShared));
               setMode('EDIT');
               setModalVisible(true);
             },
@@ -452,6 +488,16 @@ const createStyles = (colors) => StyleSheet.create({
     color: colors.black07,
     marginBottom: hp(6),
   },
+  noteMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: hp(6),
+  },
+  noteMetaText: {
+    color: colors.grey71,
+    fontSize: fonts.size.font10,
+    fontFamily: fonts.type.medium,
+  },
 
   noteContent: {
     color: colors.grey84,
@@ -465,6 +511,27 @@ const createStyles = (colors) => StyleSheet.create({
     paddingHorizontal: hp(10),
     marginBottom: hp(5),
     textAlignVertical: 'top',
+  },
+  shareRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: hp(8),
+  },
+  shareCopy: {
+    flex: 1,
+    paddingRight: wp(12),
+  },
+  shareTitle: {
+    color: colors.black07,
+    fontSize: fonts.size.font12,
+    fontFamily: fonts.type.semiBold,
+  },
+  shareHint: {
+    color: colors.grey71,
+    fontSize: fonts.size.font10,
+    fontFamily: fonts.type.regular,
+    marginTop: hp(2),
   },
 });
 
@@ -571,6 +638,12 @@ const createReadStyles = (colors) => StyleSheet.create({
     fontSize: fonts.size.font16,
     fontFamily: fonts.type.bold,
     color: colors.black07,
+  },
+  readMeta: {
+    color: colors.grey71,
+    fontSize: fonts.size.font11,
+    fontFamily: fonts.type.medium,
+    marginTop: hp(4),
   },
 
   contentContainer: {

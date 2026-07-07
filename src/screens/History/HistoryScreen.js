@@ -356,8 +356,9 @@ export default function HistoryScreen() {
           rawId: d.id,
           payload: d,
           time: new Date(d.time || d.createdAt),
-          title: 'Diaper',
-          subtitle: d.type ? `${d.type}` : 'Changed',
+          subtitle: d.type
+            ? `${d.type}${d.color ? ` (${d.color})` : ''}${d.consistency ? ` • ${d.consistency}` : ''}`
+            : 'Changed',
           note: d.note,
         });
       });

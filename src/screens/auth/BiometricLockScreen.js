@@ -1,18 +1,18 @@
-import React, { useEffect, useContext, useState } from 'react';
+import React, { useCallback, useEffect, useContext, useState } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { authenticateBiometric } from '../../services/biometric';
 import AppButton from '../../components/Common/AppButton';
 import { AuthContext } from '../../context/AuthContext';
 import { showAlert } from '../../context/AlertContext';
 import fonts from '../../theme/fonts';
-import { wp, hp } from '../../components/Common/HeightWidthRation';
+import { hp } from '../../components/Common/HeightWidthRation';
 import colors from '../../theme/colors';
 
 export default function BiometricLockScreen({ navigation }) {
   const { setIsUnlocked } = useContext(AuthContext);
   const [loading, setLoading] = useState(false);
 
-  const unlock = async () => {
+  const unlock = useCallback(async () => {
     if (loading) return;
 
     try {
@@ -28,11 +28,11 @@ export default function BiometricLockScreen({ navigation }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [loading, navigation, setIsUnlocked]);
 
   useEffect(() => {
     unlock();
-  }, []);
+  }, [unlock]);
 
   return (
     <View style={styles.container}>

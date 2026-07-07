@@ -8,8 +8,8 @@ import { recordError } from './src/services/crashService';
 
 messaging().setBackgroundMessageHandler(handleFirebaseBackgroundMessage);
 
-if (typeof globalThis !== 'undefined') {
-  globalThis.onunhandledrejection = (event) => {
+if (typeof global !== 'undefined') {
+  global.onunhandledrejection = (event) => {
     const reason = event?.reason instanceof Error ? event.reason : new Error(String(event?.reason || 'Unhandled rejection'));
     recordError(reason, { area: 'unhandled_rejection' });
   };

@@ -22,12 +22,16 @@ import { showAlert } from '../../context/AlertContext';
 
 const TYPES = ['Wet', 'Dirty', 'Mixed'];
 const REMINDERS = [2, 4];
+const COLORS_LIST = ['Yellow', 'Mustard', 'Green', 'Brown', 'Black', 'Red'];
+const CONSISTENCY_LIST = ['Loose', 'Seedy', 'Thick', 'Normal', 'Dry'];
 
 export default function DiaperSheet({ visible, onClose, onSave }) {
     const { activeChild } = useContext(AuthContext);
 
     const [type, setType] = useState('Wet');
     const [note, setNote] = useState('');
+    const [color, setColor] = useState(null);
+    const [consistency, setConsistency] = useState(null);
 
     const [remindAfter, setRemindAfter] = useState(null);
     const [isCustomReminder, setIsCustomReminder] = useState(false);
@@ -51,6 +55,8 @@ export default function DiaperSheet({ visible, onClose, onSave }) {
                 type: type.toUpperCase(),  
                 time,
                 note,
+                color,
+                consistency,
                 remindAfterMin: finalReminder || null,
             };
 
@@ -80,6 +86,8 @@ export default function DiaperSheet({ visible, onClose, onSave }) {
             onClose();
             setType('Wet');
             setNote('');
+            setColor(null);
+            setConsistency(null);
             setRemindAfter(null);
             setIsCustomReminder(false);
             setCustomReminder('');
@@ -134,6 +142,40 @@ export default function DiaperSheet({ visible, onClose, onSave }) {
                         />
                     ))}
                 </View>
+
+                {/* COLOR (Conditional) */}
+                {type !== 'Wet' && (
+                    <>
+                        <Text style={styles.label}>Stool Color</Text>
+                        <View style={styles.row}>
+                            {COLORS_LIST.map(c => (
+                                <Chip
+                                    key={c}
+                                    label={c}
+                                    active={color === c}
+                                    onPress={() => setColor(color === c ? null : c)}
+                                />
+                            ))}
+                        </View>
+                    </>
+                )}
+
+                {/* CONSISTENCY (Conditional) */}
+                {type !== 'Wet' && (
+                    <>
+                        <Text style={styles.label}>Stool Consistency</Text>
+                        <View style={styles.row}>
+                            {CONSISTENCY_LIST.map(c => (
+                                <Chip
+                                    key={c}
+                                    label={c}
+                                    active={consistency === c}
+                                    onPress={() => setConsistency(consistency === c ? null : c)}
+                                />
+                            ))}
+                        </View>
+                    </>
+                )}
 
                 {/* TIME HEADER */}
                 <View style={styles.timeLabelRow}>

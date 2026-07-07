@@ -17,6 +17,9 @@ import {
 } from '../services/appLockStorage';
 
 export let authToken = null;
+export const setAuthToken = (value) => {
+  authToken = value || null;
+};
 
 export const AuthContext = createContext();
 
@@ -61,9 +64,24 @@ export function AuthProvider({ children }) {
       ]);
 
       if (storedToken) {
-        authToken = storedToken;
+        setAuthToken(storedToken);
         setToken(storedToken);
         syncFcmTokenToBackend();
+        
+        // Background token refresh
+        API.user.refresh()
+          .then((res) => {
+            if (res?.success && res.data?.token) {
+              const newToken = res.data.token;
+              setAuthToken(newToken);
+              setToken(newToken);
+              EncryptedStorage.setItem('AUTH_TOKEN', newToken);
+            }
+          })
+          .catch(() => {
+            // Silently ignore background failures
+          });
+
         try {
           const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
           if (timeZone) {
@@ -80,11 +98,11 @@ export function AuthProvider({ children }) {
       if (storedToken) {
         const res = await API.children.list();
         if (res.success) {
-          const children = Array.isArray(res.data) ? res.data : [];
+          const availableChildren = Array.isArray(res.data) ? res.data : [];
           const matchedStored = parsedStoredChild?.id
-            ? children.find((c) => c.id === parsedStoredChild.id)
+            ? availableChildren.find((c) => c.id === parsedStoredChild.id)
             : null;
-          const selected = matchedStored || children[0] || null;
+          const selected = matchedStored || availableChildren[0] || null;
           setActiveChild(selected);
           if (selected) {
             await AsyncStorage.setItem('ACTIVE_CHILD', JSON.stringify(selected));
@@ -122,7 +140,7 @@ export function AuthProvider({ children }) {
       return;
     }
 
-    authToken = tokenValue;
+    setAuthToken(tokenValue);
 
     setUser(userData);
     setToken(tokenValue);
@@ -135,11 +153,11 @@ export function AuthProvider({ children }) {
     const storedChild = safeParse(await AsyncStorage.getItem('ACTIVE_CHILD'));
     const res = await API.children.list();
     if (res.success) {
-      const children = Array.isArray(res.data) ? res.data : [];
+      const availableChildren = Array.isArray(res.data) ? res.data : [];
       const matchedStored = storedChild?.id
-        ? children.find((c) => c.id === storedChild.id)
+        ? availableChildren.find((c) => c.id === storedChild.id)
         : null;
-      const selected = matchedStored || children[0] || null;
+      const selected = matchedStored || availableChildren[0] || null;
       setActiveChild(selected);
       if (selected) {
         await AsyncStorage.setItem('ACTIVE_CHILD', JSON.stringify(selected));
@@ -176,7 +194,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
-    authToken = null;
+    setAuthToken(null);
 
     setUser(null);
     setToken(null);

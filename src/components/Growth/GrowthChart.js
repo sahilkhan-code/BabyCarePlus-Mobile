@@ -38,6 +38,7 @@ const ALL_METRICS = [
   { key: 'height', label: 'Height', unit: 'cm', color: '#16A34A', icon: '📏' },
   { key: 'weight', label: 'Weight', unit: 'kg', color: '#2563EB', icon: '⚖️' },
   { key: 'headCircumference', label: 'Head Circ.', unit: 'cm', color: '#9333EA', icon: '🔵' },
+  { key: 'armCircumference', label: 'Arm Circ.', unit: 'cm', color: '#F97316', icon: '💪' },
 ];
 
 /* ═══════════════════ COMPONENT ═══════════════════ */
@@ -87,11 +88,11 @@ export default function GrowthChart({
 
   /* ────────────── AVERAGE MODE DATA ────────────── */
 
-  const buildAvgData = metricKey =>
-    months.map(m => {
+  const avgChartData = useMemo(
+    () => months.map(m => {
       const vals = records
         .filter(r => getMonthKey(r.recordedAt) === m.key)
-        .map(r => safeNumber(r[metricKey]))
+        .map(r => safeNumber(r[activeMetric.key]))
         .filter(v => v !== null);
 
       const avg = vals.length
@@ -99,10 +100,7 @@ export default function GrowthChart({
         : null;
 
       return { value: avg, label: m.label };
-    });
-
-  const avgChartData = useMemo(
-    () => buildAvgData(activeMetric.key),
+    }),
     [records, activeMetric.key, months]
   );
 
@@ -373,6 +371,34 @@ export default function GrowthChart({
       </View>
 
       {/* ══ PER-MONTH TABLE (only in 'monthly' mode) ══ */}
+      {dataMode === 'monthly' && (
+        <View style={styles.tableSection}>
+          <Text style={styles.tableSectionTitle}>Monthly Breakdown</Text>
+          <Text style={styles.tableSectionHint}>Average values from records logged in each month.</Text>
+          <View style={styles.tableHeader}>
+            <Text style={[styles.tableHeaderCell, { flex: 1.2, textAlign: 'left' }]}>Month</Text>
+            <Text style={[styles.tableHeaderCell, { flex: 1 }]}>Height</Text>
+            <Text style={[styles.tableHeaderCell, { flex: 1 }]}>Weight</Text>
+            <Text style={[styles.tableHeaderCell, { flex: 1 }]}>Head</Text>
+            <Text style={[styles.tableHeaderCell, { flex: 1 }]}>Arm</Text>
+          </View>
+          {monthlyTableData.map((row, index) => {
+            const cell = (metricKey) => row.metrics.find((metric) => metric.key === metricKey)?.avg;
+            return (
+              <View
+                key={row.key}
+                style={[styles.tableRow, index % 2 === 0 ? styles.tableRowEven : styles.tableRowOdd]}
+              >
+                <Text style={[styles.tableCell, styles.tableCellMonth, { flex: 1.2 }]}>{row.label}</Text>
+                <Text style={[styles.tableCell, { flex: 1 }]}>{cell('height') ?? '--'}</Text>
+                <Text style={[styles.tableCell, { flex: 1 }]}>{cell('weight') ?? '--'}</Text>
+                <Text style={[styles.tableCell, { flex: 1 }]}>{cell('headCircumference') ?? '--'}</Text>
+                <Text style={[styles.tableCell, { flex: 1 }]}>{cell('armCircumference') ?? '--'}</Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
 
       {/* ══ AVERAGE SUMMARY CARD (only in 'avg' mode) ══ */}
       {dataMode === 'avg' && (

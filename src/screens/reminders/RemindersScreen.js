@@ -81,6 +81,20 @@ async function cancelReminderNotification(id) {
   await notifee.cancelNotification(id.toString());
 }
 
+async function syncReminderNotifications(list = []) {
+  for (const reminder of list) {
+    const remindAtMs = new Date(reminder.remindAt).getTime();
+    const isFuture = remindAtMs > Date.now();
+
+    if (reminder.isDone || !isFuture) {
+      await cancelReminderNotification(reminder.id);
+      continue;
+    }
+
+    await scheduleReminderNotification(reminder);
+  }
+}
+
 /* ---------------- SCREEN ---------------- */
 
 const RemindersScreen = () => {
@@ -98,23 +112,6 @@ const RemindersScreen = () => {
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
 
-  /* ---------------- CLEANUP EXPIRED ---------------- */
-
-  const cleanupExpiredReminders = useCallback(async (list) => {
-    const now = Date.now();
-    const expired = list.filter(
-      r => new Date(r.remindAt).getTime() < now
-    );
-
-    for (const reminder of expired) {
-      try {
-        await cancelReminderNotification(reminder.id);
-        await API.reminders.delete(reminder.id);
-      } catch (e) {
-      }
-    }
-  }, []);
-
   /* ---------------- FETCH ---------------- */
 
   const fetchReminders = useCallback(async () => {
@@ -123,14 +120,8 @@ const RemindersScreen = () => {
       const res = await API.reminders.get();
       if (res.success) {
         const data = res.data || [];
-
-        await cleanupExpiredReminders(data);
-
-        // fetch clean list
-        const refreshed = await API.reminders.get();
-        if (refreshed.success) {
-          setReminders(refreshed.data || []);
-        }
+        setReminders(data);
+        await syncReminderNotifications(data);
       } else {
         showAlert({ title: 'Error', message: res.error || 'Failed to fetch reminders' });
       }
@@ -139,7 +130,7 @@ const RemindersScreen = () => {
     } finally {
       setLoading(false);
     }
-  }, [cleanupExpiredReminders]);
+  }, []);
 
   useEffect(() => {
     fetchReminders();
@@ -239,9 +230,18 @@ const RemindersScreen = () => {
 
   const toggleDone = async (id, isDone) => {
     try {
-      if (!isDone) await cancelReminderNotification(id);
+      if (!isDone) {
+        await cancelReminderNotification(id);
+      }
       const res = await API.reminders.toggleDone(id);
       if (res.success) {
+        if (res.data?.isDone === false) {
+          const hasPermission = await requestNotificationPermission();
+          const isFuture = new Date(res.data.remindAt).getTime() > Date.now();
+          if (hasPermission && isFuture) {
+            await scheduleReminderNotification(res.data);
+          }
+        }
         fetchReminders();
       } else {
         showAlert({ title: 'Error', message: res.error || 'Failed to toggle status' });
@@ -574,4 +574,3 @@ const modalStyles = StyleSheet.create({
     fontFamily: fonts.type.bold,
   },
 });
-

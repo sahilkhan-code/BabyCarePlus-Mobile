@@ -52,7 +52,7 @@ const SwipeableSheet = ({
                 }
             });
         }
-    }, [visible]);
+    }, [translateY, visible]);
 
     const handleClose = () => {
         translateY.value = withTiming(SCREEN_HEIGHT, { duration: 200 }, () => {

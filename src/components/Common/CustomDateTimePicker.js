@@ -90,7 +90,7 @@ export default function CustomDateTimePicker({ value, onChange }) {
         animated: false,
       });
     });
-  }, []);
+  }, [BASE_HOURS, BASE_MINUTES, HOUR_SET_SIZE, MINUTE_SET_SIZE, hour, minute]);
 
   /* ---------------- HELPERS ---------------- */
 

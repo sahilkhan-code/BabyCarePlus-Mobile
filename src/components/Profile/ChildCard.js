@@ -24,12 +24,15 @@ export default function ChildCard({
       label: 'Edit',
       onPress: () => onEdit(child),
     },
-    {
+  ];
+
+  if (child.accessRole === 'OWNER') {
+    customActions.push({
       label: 'Delete',
       onPress: () => onDelete(child.id),
       destructive: true,
-    },
-  ];
+    });
+  }
 
   return (
     <TouchableOpacity

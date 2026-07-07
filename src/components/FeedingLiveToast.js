@@ -1,4 +1,4 @@
-import React, { useContext, useEffect } from 'react';
+import React, { useCallback, useContext, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, AppState } from 'react-native';
 import { FeedRunningContext } from '../context/FeedRunningContext';
 import { NativeModules } from 'react-native';
@@ -21,7 +21,7 @@ export default function FeedingLiveToast({ navigation }) {
     } = useContext(FeedRunningContext);
 
 
-    const syncFromNative = async () => {
+    const syncFromNative = useCallback(async () => {
         try {
             const res = await FeedingModule.getCurrentTimer();
 
@@ -36,11 +36,11 @@ export default function FeedingLiveToast({ navigation }) {
                 setRunning(false);
             }
         } catch (e) { }
-    };
+    }, [setPaused, setRunning, setSeconds, setSessionId]);
 
     useEffect(() => {
         syncFromNative();
-    }, []);
+    }, [syncFromNative]);
 
     useEffect(() => {
         const sub = AppState.addEventListener('change', state => {
@@ -50,14 +50,14 @@ export default function FeedingLiveToast({ navigation }) {
         });
 
         return () => sub.remove();
-    }, []);
+    }, [syncFromNative]);
 
     useEffect(() => {
         if (!running) return;
 
         const t = setInterval(syncFromNative, 2000);
         return () => clearInterval(t);
-    }, [running]);
+    }, [running, syncFromNative]);
 
     if (!running) return null;
 

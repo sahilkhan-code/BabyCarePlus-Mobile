@@ -7,6 +7,7 @@ import {
     Image,
     StyleSheet,
     Platform,
+    ScrollView,
 } from 'react-native';
 
 import AppInput from '../Common/AppInput';
@@ -39,6 +40,12 @@ export default function AddChildModal({
     const [profileImage, setProfileImage] = useState(null);
     const [existingImageUri, setExistingImageUri] = useState('');
 
+    const [medicalId, setMedicalId] = useState('');
+    const [insuranceNumber, setInsuranceNumber] = useState('');
+    const [doctorName, setDoctorName] = useState('');
+    const [doctorPhone, setDoctorPhone] = useState('');
+    const [doctorAddress, setDoctorAddress] = useState('');
+
     useEffect(() => {
         if (editChild && visible) {
             setName(editChild.name || '');
@@ -47,9 +54,16 @@ export default function AddChildModal({
             setProfileImage(null);
             setExistingImageUri(
                 editChild.profilePic
-                    ? `${BASE_URL}${editChild.profilePic}`
+                    ? (/^https?:\/\//i.test(editChild.profilePic)
+                        ? editChild.profilePic
+                        : `${BASE_URL}${editChild.profilePic}`)
                     : ''
             );
+            setMedicalId(editChild.medicalId || '');
+            setInsuranceNumber(editChild.insuranceNumber || '');
+            setDoctorName(editChild.doctorName || '');
+            setDoctorPhone(editChild.doctorPhone || '');
+            setDoctorAddress(editChild.doctorAddress || '');
         }
 
         if (!editChild && visible) {
@@ -63,6 +77,11 @@ export default function AddChildModal({
         setDob('');
         setProfileImage(null);
         setExistingImageUri('');
+        setMedicalId('');
+        setInsuranceNumber('');
+        setDoctorName('');
+        setDoctorPhone('');
+        setDoctorAddress('');
     };
 
     const pickImage = async () => {
@@ -98,6 +117,11 @@ export default function AddChildModal({
                     formData.append('name', name);
                     formData.append('gender', gender);
                     formData.append('dateOfBirth', dob);
+                    formData.append('medicalId', medicalId || '');
+                    formData.append('insuranceNumber', insuranceNumber || '');
+                    formData.append('doctorName', doctorName || '');
+                    formData.append('doctorPhone', doctorPhone || '');
+                    formData.append('doctorAddress', doctorAddress || '');
                     formData.append('profilePic', {
                         uri:
                             Platform.OS === 'ios' && !profileImage.uri.startsWith('file://')
@@ -112,6 +136,11 @@ export default function AddChildModal({
                         name,
                         gender,
                         dateOfBirth: dob,
+                        medicalId,
+                        insuranceNumber,
+                        doctorName,
+                        doctorPhone,
+                        doctorAddress,
                     });
                 }
             } else {
@@ -119,6 +148,11 @@ export default function AddChildModal({
                 formData.append('name', name);
                 formData.append('gender', gender);
                 formData.append('dateOfBirth', dob);
+                formData.append('medicalId', medicalId || '');
+                formData.append('insuranceNumber', insuranceNumber || '');
+                formData.append('doctorName', doctorName || '');
+                formData.append('doctorPhone', doctorPhone || '');
+                formData.append('doctorAddress', doctorAddress || '');
                 if (profileImage?.uri) {
                     formData.append('profilePic', {
                         uri:
@@ -156,47 +190,86 @@ export default function AddChildModal({
                         {editChild ? 'Edit Child' : 'Add Child'}
                     </Text>
 
-                    {/* IMAGE PICKER */}
-                    <View>
-                        <TouchableOpacity onPress={pickImage} style={styles.avatarPicker}>
-                            <Image
-                                source={
-                                    profileImage
-                                        ? { uri: profileImage.uri }
-                                        : existingImageUri
-                                            ? { uri: existingImageUri }
-                                        : images.babyProfile
-                                }
-                                style={styles.avatar}
-                                resizeMode="contain"
-                            />
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={pickImage}><Text style={styles.avatarText}>Add Photo</Text></TouchableOpacity>
-                    </View>
+                    <ScrollView showsVerticalScrollIndicator={false} style={{ flexGrow: 0 }}>
+                        {/* IMAGE PICKER */}
+                        <View>
+                            <TouchableOpacity onPress={pickImage} style={styles.avatarPicker}>
+                                <Image
+                                    source={
+                                        profileImage
+                                            ? { uri: profileImage.uri }
+                                            : existingImageUri
+                                                ? { uri: existingImageUri }
+                                            : images.babyProfile
+                                    }
+                                    style={styles.avatar}
+                                    resizeMode="contain"
+                                />
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={pickImage}><Text style={styles.avatarText}>Add Photo</Text></TouchableOpacity>
+                        </View>
 
-                    <AppInput
-                        placeholder="Child Name"
-                        label="Child Name"
-                        value={name}
-                        onChangeText={setName}
-                    />
+                        <AppInput
+                            placeholder="Child Name"
+                            label="Child Name"
+                            value={name}
+                            onChangeText={setName}
+                        />
 
-                    <AppDropdown
-                        title="Gender"
-                        label="Gender"
-                        value={gender}
-                        options={genderOptions}
-                        onChange={setGender}
-                        sheetTitle="Select Gender"
-                    />
+                        <AppDropdown
+                            title="Gender"
+                            label="Gender"
+                            value={gender}
+                            options={genderOptions}
+                            onChange={setGender}
+                            sheetTitle="Select Gender"
+                        />
 
-                    <AppDatePicker
-                        label="Date of Birth"
-                        value={dob}
-                        onChange={setDob}
-                        maxDate={new Date().toISOString().split('T')[0]}
-                        mode="dob"
-                    />
+                        <AppDatePicker
+                            label="Date of Birth"
+                            value={dob}
+                            onChange={setDob}
+                            maxDate={new Date().toISOString().split('T')[0]}
+                            mode="dob"
+                        />
+
+                        <AppInput
+                            placeholder="Medical ID / Record No."
+                            label="Medical ID (Optional)"
+                            value={medicalId}
+                            onChangeText={setMedicalId}
+                        />
+
+                        <AppInput
+                            placeholder="Insurance Plan / Policy No."
+                            label="Insurance Number (Optional)"
+                            value={insuranceNumber}
+                            onChangeText={setInsuranceNumber}
+                        />
+
+                        <AppInput
+                            placeholder="Pediatrician Name"
+                            label="Doctor Name (Optional)"
+                            value={doctorName}
+                            onChangeText={setDoctorName}
+                        />
+
+                        <AppInput
+                            placeholder="Doctor Phone Number"
+                            label="Doctor Phone (Optional)"
+                            value={doctorPhone}
+                            onChangeText={setDoctorPhone}
+                            keyboardType="phone-pad"
+                        />
+
+                        <AppInput
+                            placeholder="Doctor Clinic Address"
+                            label="Doctor Address (Optional)"
+                            value={doctorAddress}
+                            onChangeText={setDoctorAddress}
+                            multiline
+                        />
+                    </ScrollView>
 
                     <View style={styles.footer}>
                         <TouchableOpacity style={styles.cancelBtn} onPress={handleOnClose}>
@@ -226,6 +299,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.whiteFF,
         padding: hp(20),
         borderRadius: 12,
+        maxHeight: '85%',
     },
 
     title: {

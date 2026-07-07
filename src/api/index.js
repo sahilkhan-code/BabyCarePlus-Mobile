@@ -29,6 +29,8 @@ const API = {
     getPreferences: () => get('/user/preferences'),
     updatePreferences: (data) => patch('/user/preferences', data),
     deleteAccount: (confirmationText) => del('/user/delete-account', { data: { confirmationText } }),
+    exportData: () => get('/user/export'),
+    refresh: () => post('/auth/refresh', {}, { hideLoader: true }),
   },
 
   /* ---------------- CHILDREN ---------------- */
@@ -66,6 +68,8 @@ const API = {
       ),
 
     delete: (id) => del(`/children/${id}`),
+    getMessages: (childId) => get(`/children/${childId}/messages`, { hideLoader: true }),
+    sendMessage: (childId, message) => post(`/children/${childId}/messages`, { message }),
   },
 
   /* ---------------- GROWTH ---------------- */
@@ -95,7 +99,7 @@ const API = {
   /* ---------------- NOTES ---------------- */
 
   notes: {
-    get: () => get(API_URL.notes, { hideLoader: true }),
+    get: (childId = null) => get(`${API_URL.notes}${childId ? `?childId=${childId}` : ''}`, { hideLoader: true }),
     add: (data) => post(API_URL.notes, data),
     update: (id, data) => put(`/notes/${id}`, data),
     delete: (id) => del(`/notes/${id}`),

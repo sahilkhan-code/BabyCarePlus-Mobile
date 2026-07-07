@@ -44,6 +44,7 @@ const METRICS = [
   { key: 'weight', label: 'Weight', unit: 'kg', color: '#2563EB' },
   { key: 'height', label: 'Height', unit: 'cm', color: '#16A34A' },
   { key: 'headCircumference', label: 'Head', unit: 'cm', color: '#9333EA' },
+  { key: 'armCircumference', label: 'Arm', unit: 'cm', color: '#F97316' },
 ];
 
 export default function GrowthScreen() {
@@ -64,6 +65,7 @@ export default function GrowthScreen() {
   const [height, setHeight] = useState('');
   const [weight, setWeight] = useState('');
   const [headCircumference, setHeadCircumference] = useState('');
+  const [armCircumference, setArmCircumference] = useState('');
 
   const [expandedRecordId, setExpandedRecordId] = useState(null);
 
@@ -128,6 +130,7 @@ export default function GrowthScreen() {
       headCircumference: headCircumference
         ? Number(headCircumference)
         : null,
+      armCircumference: armCircumference ? Number(armCircumference) : null,
       recordedAt: selectedDate
         ? moment(selectedDate).format('YYYY-MM-DD')
         : moment().format('YYYY-MM-DD'),
@@ -145,6 +148,7 @@ export default function GrowthScreen() {
     setHeight('');
     setWeight('');
     setHeadCircumference('');
+    setArmCircumference('');
     setInputHeightUnit('cm');
     setInputWeightUnit('kg');
     setSelectedRecord(null);
@@ -237,24 +241,6 @@ export default function GrowthScreen() {
         {sortedRecords.map(record => {
           const isExpanded = expandedRecordId === record.id;
 
-          const weightStatus = getWeightStatus({
-            ageInMonths,
-            gender: activeChild.gender,
-            value: record.weight,
-          });
-
-          const heightStatus = getHeightStatus({
-            ageInMonths,
-            gender: activeChild.gender,
-            value: record.height,
-          });
-
-          const headStatus = getHeadStatus({
-            ageInMonths,
-            gender: activeChild.gender,
-            value: record.headCircumference,
-          });
-
           return (
             <TouchableOpacity
               key={record.id}
@@ -294,6 +280,12 @@ export default function GrowthScreen() {
                   value={record.headCircumference}
                   unit="cm"
                   color="#9333EA"
+                />
+                <Metric
+                  label="Arm"
+                  value={record.armCircumference}
+                  unit="cm"
+                  color="#F97316"
                 />
               </View>
 
@@ -420,6 +412,16 @@ export default function GrowthScreen() {
                 addStyleContainer={styles.inputStyle}
               />
 
+              <AppInput
+                placeholder="Arm Circumference (cm)"
+                value={armCircumference}
+                onChangeText={t =>
+                  setArmCircumference(sanitizeDecimalInput(t))
+                }
+                label={'Enter Arm Circumference'}
+                addStyleContainer={styles.inputStyle}
+              />
+
               <View style={styles.modalFooter}>
                 <TouchableOpacity style={styles.cancelBtn} onPress={() => setModalVisible(false)}>
                   <Text style={styles.cancelText}>Cancel</Text>
@@ -444,6 +446,9 @@ export default function GrowthScreen() {
                 setWeight(String(selectedRecord?.weight ?? ''));
                 setHeadCircumference(
                   String(selectedRecord?.headCircumference ?? '')
+                );
+                setArmCircumference(
+                  String(selectedRecord?.armCircumference ?? '')
                 );
                 setSelectedDate(
                   selectedRecord?.recordedAt
@@ -476,6 +481,7 @@ function Metric({ label, value, unit, color }) {
     Weight: 'scale-bathroom',
     Height: 'human-male-height',
     Head: 'baby-face-outline',
+    Arm: 'arm-flex-outline',
   };
 
   return (
@@ -489,20 +495,6 @@ function Metric({ label, value, unit, color }) {
           {value ?? '--'}<Text style={styles.metricUnit}> {unit}</Text>
         </Text>
       </View>
-    </View>
-  );
-}
-
-
-function InsightRow({ label, status }) {
-  const styles = useThemedStyles(createStyles);
-  if (!status) return null;
-  return (
-    <View style={styles.insightRow}>
-      <Text style={styles.insightLabel}>{label}</Text>
-      <Text style={[styles.insightText, { color: status.color }]}>
-        {status.label}
-      </Text>
     </View>
   );
 }

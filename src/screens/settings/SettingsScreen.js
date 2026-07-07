@@ -8,6 +8,7 @@ import {
   ScrollView,
   Linking,
   Modal,
+  Share,
 } from 'react-native';
 
 import { AuthContext } from '../../context/AuthContext';
@@ -201,6 +202,28 @@ export default function SettingsScreen() {
       setDeleteLoading(false);
       recordError(err, { area: 'settings_delete_account' });
       showAlert({ title: 'Delete failed', message: 'Something went wrong while deleting account.' });
+    }
+  };
+
+  const handleDataExport = async () => {
+    try {
+      setLoading(true);
+      const res = await API.user.exportData();
+      setLoading(false);
+      if (!res.success) {
+        showAlert({ title: 'Export failed', message: res.error || 'Could not export your data.' });
+        return;
+      }
+
+      const jsonStr = JSON.stringify(res.data, null, 2);
+      await Share.share({
+        message: jsonStr,
+        title: 'BabyCarePlus Data Export',
+      });
+    } catch (err) {
+      setLoading(false);
+      recordError(err, { area: 'settings_export_data' });
+      showAlert({ title: 'Export failed', message: 'Something went wrong while exporting data.' });
     }
   };
 
@@ -400,6 +423,17 @@ export default function SettingsScreen() {
       </TouchableOpacity>
 
       <Text style={[styles.sectionTitle, styles.mt]}>Account</Text>
+      <TouchableOpacity style={styles.card} onPress={handleDataExport}>
+        <View style={styles.row}>
+          <View style={styles.rowLeft}>
+            <Icon name="download" size={22} color={colors.blueTheme} />
+            <Text style={styles.label}>Export Personal Data</Text>
+          </View>
+          <Icon name="chevron-right" size={22} color={colors.grey6A} />
+        </View>
+        <Text style={styles.hint}>Download a copy of all your baby logs and account details.</Text>
+      </TouchableOpacity>
+
       <TouchableOpacity style={styles.card} onPress={() => setDeleteModalVisible(true)}>
         <View style={styles.row}>
           <View style={styles.rowLeft}>
