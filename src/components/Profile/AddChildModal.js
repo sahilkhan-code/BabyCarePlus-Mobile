@@ -20,7 +20,7 @@ import fonts from '../../theme/fonts';
 import { hp, wp } from '../Common/HeightWidthRation';
 import images from '../../utils/images';
 import { showAlert } from '../../context/AlertContext';
-import { BASE_URL } from '../../utils/constants';
+import resolveMediaUri from '../../utils/resolveMediaUri';
 
 const genderOptions = [
     { label: 'Male', value: 'MALE' },
@@ -54,9 +54,7 @@ export default function AddChildModal({
             setProfileImage(null);
             setExistingImageUri(
                 editChild.profilePic
-                    ? (/^https?:\/\//i.test(editChild.profilePic)
-                        ? editChild.profilePic
-                        : `${BASE_URL}${editChild.profilePic}`)
+                    ? resolveMediaUri(editChild.profilePic)
                     : ''
             );
             setMedicalId(editChild.medicalId || '');

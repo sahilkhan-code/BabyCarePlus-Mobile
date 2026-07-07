@@ -3,10 +3,10 @@ import { View, Text, TouchableOpacity, Image, StyleSheet } from 'react-native';
 import calculateAge from '../../utils/calculateAge';
 import images from '../../utils/images';
 import { CustomActions } from '../Common/customActions';
-import { BASE_URL } from '../../utils/constants';
 import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
 import { hp, wp } from '../Common/HeightWidthRation';
+import resolveMediaUri from '../../utils/resolveMediaUri';
 
 export default function ChildCard({
   child,
@@ -51,7 +51,7 @@ export default function ChildCard({
       <Image
         source={
           child.profilePic
-            ? { uri: `${BASE_URL}${child.profilePic}` }
+            ? { uri: resolveMediaUri(child.profilePic) }
             : images.babyProfile
         }
         style={[

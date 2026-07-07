@@ -16,12 +16,17 @@ import AppDateTimePicker from '../../components/Common/AppDateTimePicker';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import { CustomActions } from '../../components/Common/customActions';
 import { showAlert } from '../../context/AlertContext';
-import notifee, { TriggerType, AndroidImportance } from '@notifee/react-native';
 import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
 import DraggableFab from '../../components/DraggableFab';
 import CardSkeleton from '../../components/Common/CardSkeleton';
 import moment from 'moment';
+import {
+  cancelReminderNotification,
+  requestReminderPermission,
+  scheduleReminderNotification,
+  syncReminderNotifications,
+} from '../../services/reminderNotificationService';
 
 
 /* ---------------- NOTIFICATION HELPERS ---------------- */
@@ -35,64 +40,6 @@ function normalizeFutureDate(dateString) {
     return now.toISOString();
   }
   return selected.toISOString();
-}
-
-async function requestNotificationPermission() {
-  const settings = await notifee.requestPermission();
-  if (settings.authorizationStatus < 1) {
-    showAlert({
-      title: 'Permission required',
-      message: 'Please enable notifications to receive reminders.'
-    });
-    return false;
-  }
-  return true;
-}
-
-async function ensureChannel() {
-  await notifee.createChannel({
-    id: 'reminders',
-    name: 'Reminders',
-    sound: 'default',
-    importance: AndroidImportance.HIGH,
-  });
-}
-
-async function scheduleReminderNotification(reminder) {
-  await ensureChannel();
-  await notifee.createTriggerNotification(
-    {
-      id: reminder.id.toString(),
-      title: reminder.title,
-      body: reminder.description || 'Reminder',
-      android: {
-        channelId: 'reminders',
-        pressAction: { id: 'default' },
-      },
-    },
-    {
-      type: TriggerType.TIMESTAMP,
-      timestamp: new Date(reminder.remindAt).getTime(),
-    }
-  );
-}
-
-async function cancelReminderNotification(id) {
-  await notifee.cancelNotification(id.toString());
-}
-
-async function syncReminderNotifications(list = []) {
-  for (const reminder of list) {
-    const remindAtMs = new Date(reminder.remindAt).getTime();
-    const isFuture = remindAtMs > Date.now();
-
-    if (reminder.isDone || !isFuture) {
-      await cancelReminderNotification(reminder.id);
-      continue;
-    }
-
-    await scheduleReminderNotification(reminder);
-  }
 }
 
 /* ---------------- SCREEN ---------------- */
@@ -157,9 +104,14 @@ const RemindersScreen = () => {
       }
 
       if (res.success) {
-        const hasPermission = await requestNotificationPermission();
+        const hasPermission = await requestReminderPermission();
         if (hasPermission) {
           await scheduleReminderNotification(res.data);
+        } else {
+          showAlert({
+            title: 'Permission required',
+            message: 'Please enable notifications to receive reminders.'
+          });
         }
         resetModal();
         fetchReminders();
@@ -236,10 +188,15 @@ const RemindersScreen = () => {
       const res = await API.reminders.toggleDone(id);
       if (res.success) {
         if (res.data?.isDone === false) {
-          const hasPermission = await requestNotificationPermission();
+          const hasPermission = await requestReminderPermission();
           const isFuture = new Date(res.data.remindAt).getTime() > Date.now();
           if (hasPermission && isFuture) {
             await scheduleReminderNotification(res.data);
+          } else if (!hasPermission) {
+            showAlert({
+              title: 'Permission required',
+              message: 'Please enable notifications to receive reminders.'
+            });
           }
         }
         fetchReminders();

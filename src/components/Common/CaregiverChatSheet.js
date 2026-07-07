@@ -27,17 +27,23 @@ export default function CaregiverChatSheet({ visible, onClose }) {
     const [sending, setSending] = useState(false);
     const flatListRef = useRef(null);
 
+    const normalizeMessages = useCallback((payload) => {
+        if (Array.isArray(payload)) return payload;
+        if (Array.isArray(payload?.data)) return payload.data;
+        return [];
+    }, []);
+
     const fetchMessages = useCallback(async () => {
         if (!activeChild?.id) return;
         try {
             const res = await API.children.getMessages(activeChild.id);
             if (res?.success) {
-                setMessages(res.data || []);
+                setMessages(normalizeMessages(res.data));
             }
         } catch (e) {
             console.error('Failed to fetch chat messages', e);
         }
-    }, [activeChild?.id]);
+    }, [activeChild?.id, normalizeMessages]);
 
     useEffect(() => {
         if (!visible || !activeChild?.id) return;
@@ -57,7 +63,10 @@ export default function CaregiverChatSheet({ visible, onClose }) {
             setText('');
             const res = await API.children.sendMessage(activeChild.id, msgText);
             if (res?.success) {
-                setMessages(prev => [...prev, res.data]);
+                const createdMessage = res?.data?.data || res?.data || null;
+                if (createdMessage && typeof createdMessage === 'object' && !Array.isArray(createdMessage)) {
+                    setMessages(prev => [...(Array.isArray(prev) ? prev : []), createdMessage]);
+                }
                 // Scroll to end
                 setTimeout(() => {
                     flatListRef.current?.scrollToEnd({ animated: true });
@@ -99,15 +108,21 @@ export default function CaregiverChatSheet({ visible, onClose }) {
                     }}
                     renderItem={({ item }) => {
                         const isMe = item.userId === user?.id;
+                        const senderLabel = isMe ? 'You' : (item.userName || 'Caregiver');
+                        const sentAtLabel = moment(item.createdAt).format('DD MMM, hh:mm A');
                         return (
                             <View style={[styles.messageRow, isMe ? styles.myMessageRow : styles.otherMessageRow]}>
                                 <View style={[styles.bubble, isMe ? styles.myBubble : styles.otherBubble]}>
-                                    {!isMe && <Text style={styles.senderName}>{item.userName}</Text>}
+                                    <View style={styles.metaRow}>
+                                        <Text style={[styles.senderName, isMe ? styles.mySenderName : styles.otherSenderName]}>
+                                            {senderLabel}
+                                        </Text>
+                                        <Text style={[styles.timeText, isMe ? styles.myTimeText : styles.otherTimeText]}>
+                                            {sentAtLabel}
+                                        </Text>
+                                    </View>
                                     <Text style={[styles.messageText, isMe ? styles.myMessageText : styles.otherMessageText]}>
                                         {item.message}
-                                    </Text>
-                                    <Text style={[styles.timeText, isMe ? styles.myTimeText : styles.otherTimeText]}>
-                                        {moment(item.createdAt).format('hh:mm A')}
                                     </Text>
                                 </View>
                             </View>
@@ -214,13 +229,18 @@ const styles = StyleSheet.create({
     senderName: {
         fontSize: fonts.size.font11,
         fontFamily: fonts.type.bold,
+    },
+    mySenderName: {
+        color: colors.whiteFF,
+    },
+    otherSenderName: {
         color: colors.blueTheme,
-        marginBottom: hp(4),
     },
     messageText: {
         fontSize: fonts.size.font13,
         fontFamily: fonts.type.regular,
         lineHeight: hp(18),
+        marginTop: hp(4),
     },
     myMessageText: {
         color: colors.whiteFF,
@@ -230,14 +250,18 @@ const styles = StyleSheet.create({
     },
     timeText: {
         fontSize: fonts.size.font9,
-        marginTop: hp(4),
-        alignSelf: 'flex-end',
     },
     myTimeText: {
         color: 'rgba(255, 255, 255, 0.7)',
     },
     otherTimeText: {
         color: colors.grey6A,
+    },
+    metaRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        columnGap: wp(10),
     },
     inputBar: {
         flexDirection: 'row',

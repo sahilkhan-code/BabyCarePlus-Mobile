@@ -7,7 +7,7 @@ import {
   DefaultTheme,
   DarkTheme,
 } from '@react-navigation/native';
-import { Linking, StatusBar } from 'react-native';
+import { AppState, Linking, StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context'; // ⭐ ADD THIS
 import packageJson from './package.json';
 
@@ -42,6 +42,7 @@ import API from './src/api';
 import eventBus from './src/utils/eventBus';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { showAlert } from './src/context/AlertContext';
+import { syncNotificationState } from './src/services/notificationSyncService';
 
 const PENDING_INVITE_TOKEN_KEY = 'PENDING_INVITE_TOKEN';
 
@@ -104,6 +105,7 @@ function AppWithModals() {
   const { user, token, isUnlocked, activeChild, switchChild } = useContext(AuthContext);
   const { colors, isDark } = useAppTheme();
   const lastScreenName = useRef('');
+  const appStateRef = useRef(AppState.currentState);
 
   const [updateInfo, setUpdateInfo] = useState({
     visible: false,
@@ -205,6 +207,27 @@ function AppWithModals() {
       unsubscribeNotifee();
     };
   }, [token, isUnlocked]);
+
+  useEffect(() => {
+    if (!token || !isUnlocked) return;
+
+    syncNotificationState({
+      activeChildId: activeChild?.id || null,
+      force: true,
+    }).catch(() => {});
+
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (appStateRef.current.match(/inactive|background/) && nextState === 'active') {
+        syncNotificationState({
+          activeChildId: activeChild?.id || null,
+          force: false,
+        }).catch(() => {});
+      }
+      appStateRef.current = nextState;
+    });
+
+    return () => sub.remove();
+  }, [token, isUnlocked, activeChild?.id]);
 
   useEffect(() => {
     const handleUrl = async ({ url }) => {

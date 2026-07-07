@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useState } from 'react';
 import { View, Text, FlatList, StyleSheet, RefreshControl } from 'react-native';
 
 import { AuthContext } from '../../context/AuthContext';
@@ -33,7 +33,7 @@ export default function ProfileScreen() {
 
   useEffect(() => {
     fetchChildren();
-  }, []);
+  }, [fetchChildren]);
 
   useEffect(() => {
     const onChildrenUpdated = (payload = {}) => {
@@ -47,7 +47,7 @@ export default function ProfileScreen() {
 
     eventBus.on('CHILDREN_UPDATED', onChildrenUpdated);
     return () => eventBus.off('CHILDREN_UPDATED', onChildrenUpdated);
-  }, []);
+  }, [fetchChildren]);
 
   useEffect(() => {
     const onInviteToken = ({ token }) => {
@@ -60,12 +60,22 @@ export default function ProfileScreen() {
     return () => eventBus.off('INVITE_TOKEN_RECEIVED', onInviteToken);
   }, [activeChild, children]);
 
-  const fetchChildren = async () => {
+  const fetchChildren = useCallback(async () => {
     setLoading(true);
     try {
       const res = await API.children.list();
       if (res.success) {
-        setChildren(res.data);
+        const rows = Array.isArray(res.data) ? res.data : [];
+        setChildren(rows);
+
+        if (activeChild?.id) {
+          const refreshedActiveChild = rows.find((child) => Number(child.id) === Number(activeChild.id));
+          if (refreshedActiveChild) {
+            await switchChild(refreshedActiveChild);
+          }
+        } else if (rows.length === 1) {
+          await switchChild(rows[0]);
+        }
       } else {
         showAlert({ title: 'Error', message: res.error || 'Failed to fetch children' });
       }
@@ -74,7 +84,7 @@ export default function ProfileScreen() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [activeChild?.id, switchChild]);
 
 
   const onEditChild = (child) => {

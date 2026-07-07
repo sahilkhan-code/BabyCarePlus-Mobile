@@ -22,7 +22,6 @@ import { hp, wp } from '../../components/Common/HeightWidthRation';
 import moment from 'moment';
 import Colors from '../../theme/colors';
 import Fonts from '../../theme/fonts';
-import { BASE_URL } from '../../utils/constants';
 import FeedSheet from '../../components/Common/FeedSheet';
 import SleepTrackerSheet from '../../components/Common/SleepTrackerSheet';
 import useDailyTracker from '../../hooks/useDailyTracker';
@@ -33,6 +32,7 @@ import DashboardSkeleton from '../../components/Common/DashboardSkeleton';
 import { useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
 import eventBus from '../../utils/eventBus';
 import { canEditChildData } from '../../utils/childPermissions';
+import resolveMediaUri from '../../utils/resolveMediaUri';
 
 
 const getActivityIcon = (type) => {
@@ -264,7 +264,7 @@ export default function DashboardScreen() {
           <Image
             source={
               activeChild?.profilePic
-                ? { uri: `${BASE_URL}${activeChild.profilePic}` }
+                ? { uri: resolveMediaUri(activeChild.profilePic) }
                 : images.babyProfile
             }
             style={styles.profileImg}
