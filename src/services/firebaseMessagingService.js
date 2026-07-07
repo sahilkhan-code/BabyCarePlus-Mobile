@@ -1,6 +1,7 @@
 import messaging from '@react-native-firebase/messaging';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import EncryptedStorage from 'react-native-encrypted-storage';
 import API from '../api';
 import {
   handleIncomingRemotePayload,
@@ -23,7 +24,7 @@ const toCustomPayload = (remoteMessage) => {
 
 export async function syncFcmTokenToBackend() {
   try {
-    const authToken = await AsyncStorage.getItem('AUTH_TOKEN');
+    const authToken = await EncryptedStorage.getItem('AUTH_TOKEN');
     if (!authToken) return null;
 
     const token = await messaging().getToken();

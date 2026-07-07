@@ -48,7 +48,7 @@ export function AuthProvider({ children }) {
   const restoreSession = async () => {
     try {
       const storedUser = await AsyncStorage.getItem('AUTH_USER');
-      const storedToken = await AsyncStorage.getItem('AUTH_TOKEN');
+      const storedToken = await EncryptedStorage.getItem('AUTH_TOKEN');
       const storedChild = await AsyncStorage.getItem('ACTIVE_CHILD');
       const parsedStoredChild = safeParse(storedChild);
 
@@ -128,7 +128,7 @@ export function AuthProvider({ children }) {
     setToken(tokenValue);
 
     await AsyncStorage.setItem('AUTH_USER', JSON.stringify(userData));
-    await AsyncStorage.setItem('AUTH_TOKEN', tokenValue);
+    await EncryptedStorage.setItem('AUTH_TOKEN', tokenValue);
     setAnalyticsUser(String(userData.id));
     setCrashUser(String(userData.id));
 

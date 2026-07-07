@@ -215,7 +215,7 @@ function AppWithModals() {
         isConfirmation={alert.isConfirmation}
       />
 
-      {/* <VersionUpdateModal
+      <VersionUpdateModal
         visible={updateInfo.visible}
         title={updateInfo.title}
         message={updateInfo.message}
@@ -229,7 +229,7 @@ function AppWithModals() {
           const canOpen = await Linking.canOpenURL(updateInfo.playStoreUrl);
           if (canOpen) await Linking.openURL(updateInfo.playStoreUrl);
         }}
-      /> */}
+      />
     </>
   );
 }

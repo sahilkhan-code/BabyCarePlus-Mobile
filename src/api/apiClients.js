@@ -1,6 +1,7 @@
 
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import EncryptedStorage from 'react-native-encrypted-storage';
 import { authToken } from '../context/AuthContext';
 import { BASE_URL } from '../utils/constants';
 import eventBus from '../utils/eventBus';
@@ -76,7 +77,7 @@ const logApi = (type, config, responseData) => {
 /* ---------------- REQUEST INTERCEPTOR ---------------- */
 apiClient.interceptors.request.use(
   async (config) => {
-    const token = authToken || (await AsyncStorage.getItem('AUTH_TOKEN'));
+    const token = authToken || (await EncryptedStorage.getItem('AUTH_TOKEN'));
     if (token) {
       config.headers = config.headers || {};
       config.headers.Authorization = `Bearer ${token}`;
