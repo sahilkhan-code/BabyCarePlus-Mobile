@@ -375,7 +375,7 @@ const createStyles = (colors) => StyleSheet.create({
 
 GoogleSignin.configure({
   webClientId:
-    '287664982332-oeop7q8q4l4jpdo5uvp6nap7qsh6i3b5.apps.googleusercontent.com',
+    '287704850791-4h86l8b0nc8s87hottrkki4av0aqo3i2.apps.googleusercontent.com',
 });
 
 export default LoginScreen;
