@@ -5,6 +5,8 @@ import {
     StyleSheet,
     Modal,
     TouchableOpacity,
+    ScrollView,
+    Dimensions,
 } from 'react-native';
 
 import AppInput from '../../components/Common/AppInput';
@@ -24,6 +26,7 @@ const TYPES = ['Wet', 'Dirty', 'Mixed'];
 const REMINDERS = [2, 4];
 const COLORS_LIST = ['Yellow', 'Mustard', 'Green', 'Brown', 'Black', 'Red'];
 const CONSISTENCY_LIST = ['Loose', 'Seedy', 'Thick', 'Normal', 'Dry'];
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export default function DiaperSheet({ visible, onClose, onSave }) {
     const { activeChild } = useContext(AuthContext);
@@ -52,7 +55,7 @@ export default function DiaperSheet({ visible, onClose, onSave }) {
 
             const payload = {
                 childId: activeChild?.id,
-                type: type.toUpperCase(),  
+                type: type.toUpperCase(),
                 time,
                 note,
                 color,
@@ -114,171 +117,175 @@ export default function DiaperSheet({ visible, onClose, onSave }) {
     return (
         <SwipeableSheet visible={visible} onClose={onClose}>
             <View style={styles.sheetContent}>
-
-                {/* CLOSE */}
-                <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
-                    <Icon name="close" size={22} color={colors.grey6A} />
-                </TouchableOpacity>
-
-                <Text style={styles.title}>Diaper</Text>
-
-                {/* LAST CHANGE */}
-                <View style={styles.lastBox}>
-                    <Icon name="history" size={18} color={colors.blueTheme} />
-                    <Text style={styles.lastText}>
-                        Last change: {getLastText()}
-                    </Text>
-                </View>
-
-                {/* TYPE */}
-                <Text style={styles.label}>Type</Text>
-                <View style={styles.row}>
-                    {TYPES.map(t => (
-                        <Chip
-                            key={t}
-                            label={t}
-                            active={type === t}
-                            onPress={() => setType(t)}
-                        />
-                    ))}
-                </View>
-
-                {/* COLOR (Conditional) */}
-                {type !== 'Wet' && (
-                    <>
-                        <Text style={styles.label}>Stool Color</Text>
-                        <View style={styles.row}>
-                            {COLORS_LIST.map(c => (
-                                <Chip
-                                    key={c}
-                                    label={c}
-                                    active={color === c}
-                                    onPress={() => setColor(color === c ? null : c)}
-                                />
-                            ))}
-                        </View>
-                    </>
-                )}
-
-                {/* CONSISTENCY (Conditional) */}
-                {type !== 'Wet' && (
-                    <>
-                        <Text style={styles.label}>Stool Consistency</Text>
-                        <View style={styles.row}>
-                            {CONSISTENCY_LIST.map(c => (
-                                <Chip
-                                    key={c}
-                                    label={c}
-                                    active={consistency === c}
-                                    onPress={() => setConsistency(consistency === c ? null : c)}
-                                />
-                            ))}
-                        </View>
-                    </>
-                )}
-
-                {/* TIME HEADER */}
-                <View style={styles.timeLabelRow}>
-                    <Text style={styles.label}>Time</Text>
-                    <Text style={styles.editHint}>Tap to edit</Text>
-                </View>
-
-                {/* TIME BOX */}
-                <TouchableOpacity
-                    style={styles.timeBox}
-                    onPress={() => setShowPicker(true)}
+                <ScrollView
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                    contentContainerStyle={styles.scrollContent}
                 >
-                    <Icon name="clock-outline" size={18} color={colors.blueTheme} />
+                    {/* CLOSE */}
+                    <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+                        <Icon name="close" size={22} color={colors.grey6A} />
+                    </TouchableOpacity>
 
-                    <Text style={styles.timeText}>
-                        {time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </Text>
+                    <Text style={styles.title}>Diaper</Text>
 
-                    <Icon
-                        name="pencil-outline"
-                        size={16}
-                        color={colors.grey6A}
-                        style={{ marginLeft: 'auto' }}
-                    />
-                </TouchableOpacity>
+                    {/* LAST CHANGE */}
+                    <View style={styles.lastBox}>
+                        <Icon name="history" size={18} color={colors.blueTheme} />
+                        <Text style={styles.lastText}>
+                            Last change: {getLastText()}
+                        </Text>
+                    </View>
 
-                {/* TIME PICKER */}
-                {showPicker && (
-                    <DateTimePicker
-                        value={time}
-                        mode="time"
-                        is24Hour={false}
-                        display="default"
-                        onChange={(e, selected) => {
-                            setShowPicker(false);
-                            if (!selected) return;
+                    {/* TYPE */}
+                    <Text style={styles.label}>Type</Text>
+                    <View style={styles.row}>
+                        {TYPES.map(t => (
+                            <Chip
+                                key={t}
+                                label={t}
+                                active={type === t}
+                                onPress={() => setType(t)}
+                            />
+                        ))}
+                    </View>
 
-                            const now = new Date();
+                    {/* COLOR (Conditional) */}
+                    {type !== 'Wet' && (
+                        <>
+                            <Text style={styles.label}>Stool Color</Text>
+                            <View style={styles.row}>
+                                {COLORS_LIST.map(c => (
+                                    <Chip
+                                        key={c}
+                                        label={c}
+                                        active={color === c}
+                                        onPress={() => setColor(color === c ? null : c)}
+                                    />
+                                ))}
+                            </View>
+                        </>
+                    )}
 
-                            // prevent future
-                            if (selected > now) {
-                                setTime(now);
-                                return;
-                            }
+                    {/* CONSISTENCY (Conditional) */}
+                    {type !== 'Wet' && (
+                        <>
+                            <Text style={styles.label}>Stool Consistency</Text>
+                            <View style={styles.row}>
+                                {CONSISTENCY_LIST.map(c => (
+                                    <Chip
+                                        key={c}
+                                        label={c}
+                                        active={consistency === c}
+                                        onPress={() => setConsistency(consistency === c ? null : c)}
+                                    />
+                                ))}
+                            </View>
+                        </>
+                    )}
 
-                            setTime(selected);
-                        }}
-                    />
-                )}
+                    {/* TIME HEADER */}
+                    <View style={styles.timeLabelRow}>
+                        <Text style={styles.label}>Time</Text>
+                        <Text style={styles.editHint}>Tap to edit</Text>
+                    </View>
 
-                {/* REMINDER */}
-                <Text style={styles.label}>Remind me</Text>
+                    {/* TIME BOX */}
+                    <TouchableOpacity
+                        style={styles.timeBox}
+                        onPress={() => setShowPicker(true)}
+                    >
+                        <Icon name="clock-outline" size={18} color={colors.blueTheme} />
 
-                <View style={styles.row}>
-                    {REMINDERS.map(r => (
-                        <Chip
-                            key={r}
-                            label={`${r} hr`}
-                            active={!isCustomReminder && remindAfter === r}
-                            onPress={() => {
-                                setIsCustomReminder(false);
-                                setRemindAfter(r);
+                        <Text style={styles.timeText}>
+                            {time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </Text>
+
+                        <Icon
+                            name="pencil-outline"
+                            size={16}
+                            color={colors.grey6A}
+                            style={{ marginLeft: 'auto' }}
+                        />
+                    </TouchableOpacity>
+
+                    {/* TIME PICKER */}
+                    {showPicker && (
+                        <DateTimePicker
+                            value={time}
+                            mode="time"
+                            is24Hour={false}
+                            display="default"
+                            onChange={(e, selected) => {
+                                setShowPicker(false);
+                                if (!selected) return;
+
+                                const now = new Date();
+
+                                // prevent future
+                                if (selected > now) {
+                                    setTime(now);
+                                    return;
+                                }
+
+                                setTime(selected);
                             }}
                         />
-                    ))}
+                    )}
 
-                    <Chip
-                        label="Custom"
-                        active={isCustomReminder}
-                        onPress={() => {
-                            setIsCustomReminder(true);
-                            setRemindAfter(null);
-                        }}
-                    />
-                </View>
+                    {/* REMINDER */}
+                    <Text style={styles.label}>Remind me</Text>
 
-                {isCustomReminder && (
+                    <View style={styles.row}>
+                        {REMINDERS.map(r => (
+                            <Chip
+                                key={r}
+                                label={`${r} hr`}
+                                active={!isCustomReminder && remindAfter === r}
+                                onPress={() => {
+                                    setIsCustomReminder(false);
+                                    setRemindAfter(r);
+                                }}
+                            />
+                        ))}
+
+                        <Chip
+                            label="Custom"
+                            active={isCustomReminder}
+                            onPress={() => {
+                                setIsCustomReminder(true);
+                                setRemindAfter(null);
+                            }}
+                        />
+                    </View>
+
+                    {isCustomReminder && (
+                        <AppInput
+                            placeholder="Enter minutes (e.g. 90)"
+                            keyboardType="number-pad"
+                            value={customReminder}
+                            onChangeText={setCustomReminder}
+                        />
+                    )}
+
+                    {/* NOTE */}
                     <AppInput
-                        placeholder="Enter minutes (e.g. 90)"
-                        keyboardType="number-pad"
-                        value={customReminder}
-                        onChangeText={setCustomReminder}
+                        label="Notes"
+                        placeholder="Rash / unusual / medicine"
+                        value={note}
+                        onChangeText={setNote}
                     />
-                )}
 
-                {/* NOTE */}
-                <AppInput
-                    label="Notes"
-                    placeholder="Rash / unusual / medicine"
-                    value={note}
-                    onChangeText={setNote}
-                />
-
-                {/* BUTTONS */}
-                <View style={styles.footer}>
-                    <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
-                        <Text style={styles.cancelText}>Cancel</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={styles.saveBtn} onPress={logDiaper}>
-                        <Text style={styles.saveText}>Log Diaper</Text>
-                    </TouchableOpacity>
-                </View>
-
+                    {/* BUTTONS */}
+                    <View style={styles.footer}>
+                        <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
+                            <Text style={styles.cancelText}>Cancel</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.saveBtn} onPress={logDiaper}>
+                            <Text style={styles.saveText}>Log Diaper</Text>
+                        </TouchableOpacity>
+                    </View>
+                </ScrollView>
             </View>
         </SwipeableSheet>
     );
@@ -301,6 +308,10 @@ function Chip({ label, active, onPress }) {
 const styles = StyleSheet.create({
     sheetContent: {
         padding: wp(20),
+        maxHeight: SCREEN_HEIGHT * 0.75,
+    },
+    scrollContent: {
+        flexGrow: 1,
     },
     closeBtn: {
         position: 'absolute',

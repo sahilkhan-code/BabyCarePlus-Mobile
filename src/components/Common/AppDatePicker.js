@@ -100,7 +100,7 @@ export default function AppDatePicker({
             {/*CALENDAR */}
             {step === 'CALENDAR' && (
               <Calendar
-                current={`${selectedYear}-01-01`}
+                current={value ? moment(value).format('YYYY-MM-DD') : moment().format('YYYY-MM-DD')}
                 minDate={minDate}
                 maxDate={maxDate}
                 onDayPress={(day) => {
@@ -110,12 +110,17 @@ export default function AppDatePicker({
                 markedDates={
                   value
                     ? {
-                        [value]: {
-                          selected: true,
-                          selectedColor: colors.blueTheme,
-                        },
-                      }
-                    : {}
+                      [value]: {
+                        selected: true,
+                        selectedColor: colors.blueTheme,
+                      },
+                    }
+                    : {
+                      [moment().format('YYYY-MM-DD')]: {
+                        selected: true,
+                        selectedColor: colors.blueTheme,
+                      },
+                    }
                 }
                 theme={{
                   todayTextColor: colors.blueTheme,

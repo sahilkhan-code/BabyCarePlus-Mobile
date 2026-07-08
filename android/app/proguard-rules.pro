@@ -30,6 +30,19 @@
   @com.facebook.react.bridge.ReactMethod *;
 }
 
+# ─── Google Sign-In ────────────────────────────────────────────────────────────
+-keep class com.google.android.gms.auth.** { *; }
+-keep class com.google.android.gms.auth.api.signin.** { *; }
+-keep class com.google.android.gms.common.api.** { *; }
+-keep class com.google.android.gms.tasks.** { *; }
+-keep class * implements com.google.android.gms.common.api.Result { *; }
+-keep class * implements com.google.android.gms.common.internal.safeparcel.SafeParcelable { *; }
+-dontwarn com.google.android.gms.auth.**
+
+# ─── @react-native-google-signin ───────────────────────────────────────────────
+-keep class com.reactnativegooglesignin.** { *; }
+-keepclassmembers class com.reactnativegooglesignin.** { *; }
+
 # ─── Kotlin ───────────────────────────────────────────────────────────────────
 -keep class kotlin.** { *; }
 -keep class kotlin.Metadata { *; }

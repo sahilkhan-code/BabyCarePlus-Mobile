@@ -210,7 +210,7 @@ export default function VaccinesScreen() {
     setEditingId(selectedVaccine.id);
     setName(selectedVaccine.name);
     setNotes(selectedVaccine.notes || '');
-    setDueDate(selectedVaccine.dueDate);
+    setDueDate(moment(selectedVaccine.dueDate).format('YYYY-MM-DD'));
     setActionsVisible(false);
     setModalVisible(true);
   };
@@ -579,6 +579,7 @@ function AppModal({
             label="Due Date"
             value={dueDate}
             onChange={setDueDate}
+            mode="CALENDAR"
           />
 
           <AppInput
