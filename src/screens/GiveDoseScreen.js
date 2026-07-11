@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   PanResponder,
   ScrollView,
@@ -7,11 +7,14 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  Image,
 } from 'react-native';
+import FullScreenImageModal from '../components/Common/FullScreenImageModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import moment from 'moment';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
+import resolveMediaUri from '../utils/resolveMediaUri';
 import { AuthContext } from '../context/AuthContext';
 import useTodayDoses from '../hooks/useTodayDoses';
 import SwipeToGive from '../components/medicine/SwipeToGive';
@@ -46,6 +49,7 @@ export default function GiveDoseScreen({ navigation, route }) {
   const { medicines, refetch } = useTodayDoses(childId || activeChild?.id);
   const [noteOpen, setNoteOpen] = useState(false);
   const [quickNote, setQuickNote] = useState('');
+  const [photoModalVisible, setPhotoModalVisible] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const indexReadyRef = useRef(false);
   const activeMedicineIdRef = useRef('');
@@ -245,7 +249,12 @@ export default function GiveDoseScreen({ navigation, route }) {
                   </View>
                   <View style={styles.heroText}>
                     <Text style={styles.heroName}>{activeMedicine?.name || 'Medicine'}</Text>
-                    <Text style={styles.heroMeta}>{activeMedicine?.reason || 'Dose'} - due {moment(target?.scheduledAt).format('h:mm A')}</Text>
+                    <Text style={styles.heroMeta}>
+                      {activeMedicine?.reason || 'Dose'}
+                      {activeMedicine?.dosageAmount && activeMedicine?.dosageUnit ? ` · ${activeMedicine.dosageAmount} ${activeMedicine.dosageUnit}` : ''}
+                      {' - due '}
+                      {moment(target?.scheduledAt).format('h:mm A')}
+                    </Text>
                     <Text style={styles.heroMetaAlt}>
                       {activeIndex + 1} of {medicineQueue.length} medicines today · swipe left/right to switch
                     </Text>
@@ -300,6 +309,36 @@ export default function GiveDoseScreen({ navigation, route }) {
           </View>
         ) : null}
 
+        {activeMedicine && (activeMedicine.doctorName || activeMedicine.notes || activeMedicine.photoUrl) ? (
+          <View style={styles.detailsCard}>
+            <Text style={[styles.sectionLabel, styles.sectionLabelInline, { marginBottom: hp(6) }]}>
+              Instructions & Prescription
+            </Text>
+            <View style={styles.detailsBody}>
+              {activeMedicine.doctorName ? (
+                <View style={styles.detailItem}>
+                  <Icon name="doctor" size={wp(14)} color={colors.t2} />
+                  <Text style={styles.detailText}>Doctor: {activeMedicine.doctorName}</Text>
+                </View>
+              ) : null}
+              {activeMedicine.notes ? (
+                <View style={styles.detailItem}>
+                  <Icon name="information-outline" size={wp(14)} color={colors.t2} />
+                  <Text style={styles.detailText}>Instructions: {activeMedicine.notes}</Text>
+                </View>
+              ) : null}
+              {activeMedicine.photoUrl ? (
+                <View style={styles.photoContainer}>
+                  <Text style={styles.detailLabel}>Prescription Photo:</Text>
+                  <TouchableOpacity onPress={() => setPhotoModalVisible(true)} activeOpacity={0.8}>
+                    <Image source={{ uri: resolveMediaUri(activeMedicine.photoUrl) }} style={styles.detailsPhoto} resizeMode="contain" />
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
+
         <View style={styles.timelineHeader}>
           <Text style={[styles.sectionLabel, styles.sectionLabelInline]}>
             Timeline {activeMedicine?.name ? `- ${activeMedicine.name}` : ''}
@@ -313,13 +352,25 @@ export default function GiveDoseScreen({ navigation, route }) {
         </View>
         <View style={styles.timeline}>
           {visibleTimelineRows.map((row) => (
-            <View key={row.id} style={styles.lineRow}>
-              <Text style={styles.lineTime}>{moment(row.scheduledAt).format('h:mm A')}</Text>
-              <View style={[styles.dot, { backgroundColor: statusColor[row.status] || colors.t3 }]} />
-              <Text style={styles.lineName} numberOfLines={1}>{row.medicineName}</Text>
-              <View style={[styles.statusPill, { backgroundColor: `${statusColor[row.status] || colors.t3}22` }]}>
-                <Text style={[styles.statusText, { color: statusColor[row.status] || colors.t3 }]}>{row.status}</Text>
+            <View key={row.id} style={styles.timelineRowContainer}>
+              <View style={styles.lineRow}>
+                <Text style={styles.lineTime}>{moment(row.scheduledAt).format('h:mm A')}</Text>
+                <View style={[styles.dot, { backgroundColor: statusColor[row.status] || colors.t3 }]} />
+                <Text style={styles.lineName} numberOfLines={1}>{row.medicineName}</Text>
+                <View style={[styles.statusPill, { backgroundColor: `${statusColor[row.status] || colors.t3}22` }]}>
+                  <Text style={[styles.statusText, { color: statusColor[row.status] || colors.t3 }]}>{row.status}</Text>
+                </View>
               </View>
+              {row.status === 'TAKEN' && (row.givenBy || row.notes) ? (
+                <View style={styles.rowMetadata}>
+                  {row.givenBy ? (
+                    <Text style={styles.rowMetaText}>Given by: {row.givenBy}</Text>
+                  ) : null}
+                  {row.notes ? (
+                    <Text style={styles.rowNotesText}>Note: {row.notes}</Text>
+                  ) : null}
+                </View>
+              ) : null}
             </View>
           ))}
           {!visibleTimelineRows.length ? (
@@ -329,6 +380,11 @@ export default function GiveDoseScreen({ navigation, route }) {
             <Text style={styles.timelineCapText}>Showing latest {visibleTimelineRows.length} events</Text>
           ) : null}
         </View>
+        <FullScreenImageModal
+          visible={photoModalVisible}
+          onClose={() => setPhotoModalVisible(false)}
+          imageUri={activeMedicine?.photoUrl ? resolveMediaUri(activeMedicine.photoUrl) : null}
+        />
       </ScrollView>
     </SafeAreaView>
   );
@@ -603,5 +659,70 @@ const styles = StyleSheet.create({
     fontFamily: fonts.type.regular,
     fontSize: fonts.size.font10,
     paddingTop: hp(6),
+  },
+  detailsCard: {
+    backgroundColor: colors.white,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: wp(12),
+    paddingVertical: hp(12),
+    marginTop: hp(14),
+    ...shadow.card,
+  },
+  detailsBody: {
+    marginTop: hp(4),
+  },
+  detailItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: hp(6),
+  },
+  detailText: {
+    color: colors.t2,
+    fontFamily: fonts.type.medium,
+    fontSize: fonts.size.font12,
+    marginLeft: wp(6),
+    flex: 1,
+  },
+  photoContainer: {
+    marginTop: hp(8),
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: hp(8),
+  },
+  detailLabel: {
+    color: colors.t3,
+    fontFamily: fonts.type.semiBold,
+    fontSize: fonts.size.font10,
+    textTransform: 'uppercase',
+    marginBottom: hp(6),
+  },
+  detailsPhoto: {
+    width: '100%',
+    height: hp(140),
+    borderRadius: radius.md,
+    backgroundColor: '#f5f5f5',
+    marginTop: hp(4),
+  },
+  timelineRowContainer: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f1f1',
+    paddingVertical: hp(4),
+  },
+  rowMetadata: {
+    paddingLeft: wp(78),
+    paddingBottom: hp(4),
+  },
+  rowMetaText: {
+    color: colors.t3,
+    fontFamily: fonts.type.regular,
+    fontSize: fonts.size.font10,
+  },
+  rowNotesText: {
+    color: colors.t2,
+    fontFamily: fonts.type.medium,
+    fontSize: fonts.size.font10,
+    marginTop: hp(2),
   },
 });

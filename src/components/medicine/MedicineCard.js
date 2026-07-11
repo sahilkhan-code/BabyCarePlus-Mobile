@@ -1,4 +1,4 @@
-﻿import React, { useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import moment from 'moment';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -23,7 +23,7 @@ function DoseDots({ doses }) {
   );
 }
 
-export default function MedicineCard({ medicine, onGive, onTimeline, onLongPress }) {
+export default function MedicineCard({ medicine, onGive, onTimeline, onLongPress, onPress }) {
   const medColor = getMedColor(medicine.colorIndex);
   const emoji = getMedEmoji(medicine.colorIndex);
 
@@ -32,7 +32,7 @@ export default function MedicineCard({ medicine, onGive, onTimeline, onLongPress
     const taken = doseList.filter((d) => d.status === 'TAKEN').length;
     const resolved = doseList.filter((d) => d.status === 'TAKEN' || d.status === 'SKIPPED').length;
     const hasMissed = doseList.some((d) => d.status === 'MISSED');
-    const nextDose = doseList.find((d) => d.status === 'UPCOMING' || d.status === 'MISSED');
+    const nextDose = doseList.find((d) => d.status === 'UPCOMING');
     const allDone = doseList.length > 0 && resolved === doseList.length;
     const showGive = !!nextDose;
     return { taken, allDone, hasMissed, nextDose, showGive };
@@ -45,69 +45,74 @@ export default function MedicineCard({ medicine, onGive, onTimeline, onLongPress
   }, [medicine.courseDay, medicine.courseDays]);
 
   const doseList = Array.isArray(medicine?.doses) ? medicine.doses : [];
-  const dailyCount = Math.max(1, Number(doseList.length || 1));
-  const subtitle = `for ${medicine.reason || 'Care'} · ${dailyCount}x daily`;
+  const freq = Number(medicine?.frequency || 1);
+  const dosageStr = medicine?.dosageAmount && medicine?.dosageUnit ? ` · ${medicine.dosageAmount} ${medicine.dosageUnit}` : '';
+  const subtitle = `for ${medicine.reason || 'Care'}${dosageStr} · ${freq}x daily`;
   const leftStatusColor = metrics.hasMissed ? colors.red : metrics.allDone ? colors.mintDark : colors.blue;
 
   return (
-    <TouchableOpacity activeOpacity={0.98} onLongPress={() => onLongPress && onLongPress(medicine)}>
-    <View style={[styles.card, metrics.hasMissed && styles.cardMissed]}>
-      <View style={[styles.leftBar, { backgroundColor: leftStatusColor }]} />
-      <View style={styles.body}>
-        <View style={styles.topRow}>
-          <View style={styles.titleRow}>
-            <View style={[styles.iconWrap, { backgroundColor: metrics.hasMissed ? colors.redLight : `${medColor}22` }]}>
-              <Text style={styles.iconText}>{emoji}</Text>
-            </View>
-
-            <View style={styles.titleStack}>
-              <View style={styles.textCol}>
-                <Text style={styles.name} numberOfLines={1}>{medicine.name}</Text>
-                <Text style={styles.reason} numberOfLines={1}>{subtitle}</Text>
+    <TouchableOpacity
+      activeOpacity={0.98}
+      onPress={() => onPress && onPress(medicine)}
+      onLongPress={() => onLongPress && onLongPress(medicine)}
+    >
+      <View style={[styles.card, metrics.hasMissed && styles.cardMissed]}>
+        <View style={[styles.leftBar, { backgroundColor: leftStatusColor }]} />
+        <View style={styles.body}>
+          <View style={styles.topRow}>
+            <View style={styles.titleRow}>
+              <View style={[styles.iconWrap, { backgroundColor: metrics.hasMissed ? colors.redLight : `${medColor}22` }]}>
+                <Text style={styles.iconText}>{emoji}</Text>
               </View>
-              <Text style={styles.dayLabel}>Day {medicine.courseDay || 1}/{medicine.courseDays || 1}</Text>
+
+              <View style={styles.titleStack}>
+                <View style={styles.textCol}>
+                  <Text style={styles.name} numberOfLines={1}>{medicine.name}</Text>
+                  <Text style={styles.reason} numberOfLines={1}>{subtitle}</Text>
+                </View>
+                <Text style={styles.dayLabel}>Day {medicine.courseDay || 1}/{medicine.courseDays || 1}</Text>
+              </View>
             </View>
           </View>
-        </View>
 
-        <View style={styles.middleRow}>
-          <View style={styles.doseRow}>
-            <DoseDots doses={doseList} />
-            <Text style={styles.doseText}>{metrics.taken} of {doseList.length} today</Text>
-          </View>
+          <View style={styles.middleRow}>
+            <View style={styles.doseRow}>
+              <DoseDots doses={doseList} />
+              <Text style={styles.doseText}>{metrics.taken} of {doseList.length} today</Text>
+            </View>
 
-          <View style={styles.rightCol}>
-            {metrics.showGive ? (
-              <TouchableOpacity
-                style={[styles.giveBtn, metrics.hasMissed && styles.giveBtnMissed]}
-                onPress={() => metrics.nextDose && onGive && onGive(metrics.nextDose, medicine)}
-              >
-                <Text style={styles.giveBtnText}>Give -&gt;</Text>
+            <View style={styles.rightCol}>
+              {metrics.showGive ? (
+                <TouchableOpacity
+                  style={[styles.giveBtn, metrics.hasMissed && styles.giveBtnMissed]}
+                  onPress={() => metrics.nextDose && onGive && onGive(metrics.nextDose, medicine)}
+                >
+                  <Text style={styles.giveBtnText}>Give -&gt;</Text>
+                </TouchableOpacity>
+              ) : (
+                <Text style={styles.done}>Done</Text>
+              )}
+              <TouchableOpacity style={styles.timelineBtn} onPress={() => onTimeline && onTimeline(medicine)}>
+                <Icon name="timeline-outline" size={wp(12)} color={colors.blue} />
+                <Text style={styles.timelineText}>Full timeline</Text>
               </TouchableOpacity>
-            ) : (
-              <Text style={styles.done}>Done</Text>
-            )}
-            <TouchableOpacity style={styles.timelineBtn} onPress={() => onTimeline && onTimeline(medicine)}>
-              <Icon name="timeline-outline" size={wp(12)} color={colors.blue} />
-              <Text style={styles.timelineText}>Full timeline</Text>
-            </TouchableOpacity>
+            </View>
           </View>
-        </View>
 
-        <View style={styles.progressWrap}>
-          <Text style={styles.progressTitle}>Course progress</Text>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${coursePct}%`, backgroundColor: medColor }]} />
+          <View style={styles.progressWrap}>
+            <Text style={styles.progressTitle}>Course progress</Text>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${coursePct}%`, backgroundColor: medColor }]} />
+            </View>
+            <View style={styles.progressMetaRow}>
+              <Text style={styles.progressMeta}>Day {medicine.courseDay || 1}</Text>
+              <Text style={styles.progressMeta}>{medicine.courseDays || 1} days</Text>
+            </View>
           </View>
-          <View style={styles.progressMetaRow}>
-            <Text style={styles.progressMeta}>Day {medicine.courseDay || 1}</Text>
-            <Text style={styles.progressMeta}>{medicine.courseDays || 1} days</Text>
-          </View>
-        </View>
 
-        {metrics.nextDose ? <Text style={styles.meta}>Next dose {moment(metrics.nextDose.scheduledAt).format('h:mm A')}</Text> : null}
+          {metrics.nextDose ? <Text style={styles.meta}>Next dose {moment(metrics.nextDose.scheduledAt).format('h:mm A')}</Text> : null}
+        </View>
       </View>
-    </View>
     </TouchableOpacity>
   );
 }

@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Animated,
   Image,
@@ -13,6 +13,7 @@ import {
 import DateTimePicker from '@react-native-community/datetimepicker';
 import ImagePicker from 'react-native-image-crop-picker';
 import LinearGradient from 'react-native-linear-gradient';
+import resolveMediaUri from '../../utils/resolveMediaUri';
 import medicineApi from '../../api/medicineApi';
 import { showAlert } from '../../context/AlertContext';
 import { colors, radius, shadow } from '../../constants/medicineColors';
@@ -468,7 +469,7 @@ export default function AddMedicineSheet({ visible, onClose, childId, onSaved, e
                 <TouchableOpacity style={styles.photoBtn} onPress={onPickPhoto}>
                   <Text style={styles.photoBtnText}>Add Prescription Photo</Text>
                 </TouchableOpacity>
-                {photoUrl ? <Image source={{ uri: photoUrl }} style={styles.photoPreview} /> : null}
+                {photoUrl ? <Image source={{ uri: resolveMediaUri(photoUrl) }} style={styles.photoPreview} /> : null}
               </View>
             ) : null}
 

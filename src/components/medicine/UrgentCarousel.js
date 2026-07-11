@@ -1,4 +1,4 @@
-﻿import React, { useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import moment from 'moment';
@@ -7,18 +7,25 @@ import fonts from '../../theme/fonts';
 import { hp, wp } from '../Common/HeightWidthRation';
 
 function CarouselCard({ card, onPress }) {
+  const buildSubText = (med, fallback) => {
+    if (!med) return fallback;
+    const reasonPart = med.reason ? `for ${med.reason}` : '';
+    const dosagePart = med.dosageAmount && med.dosageUnit ? ` · ${med.dosageAmount} ${med.dosageUnit}` : '';
+    return `${reasonPart}${dosagePart}`.trim().replace(/^·\s*/, '') || fallback;
+  };
+
   const cfg = {
     MISSED: {
       colors: [colors.red, '#E84040'],
       title: card?.medicine?.name || 'Missed dose',
-      sub: card?.medicine?.reason ? `for ${card.medicine.reason}` : 'Needs attention',
+      sub: buildSubText(card?.medicine, 'Needs attention'),
       meta: `MISSED · ${moment(card?.scheduledAt).fromNow()}`,
       cta: 'Give Now ->',
     },
     UPCOMING: {
       colors: [colors.blue, '#2D65D8'],
       title: card?.medicine?.name || 'Upcoming dose',
-      sub: card?.medicine?.reason ? `for ${card.medicine.reason}` : 'Upcoming',
+      sub: buildSubText(card?.medicine, 'Upcoming'),
       meta: `DUE · ${moment(card?.scheduledAt).format('h:mm A')}`,
       cta: 'Ready ->',
     },

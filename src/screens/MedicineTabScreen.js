@@ -1,4 +1,4 @@
-﻿import React, { useContext, useMemo, useState } from 'react';
+import React, { useContext, useMemo, useState } from 'react';
 import {
   RefreshControl,
   SafeAreaView,
@@ -20,6 +20,7 @@ import useTodayDoses from '../hooks/useTodayDoses';
 import MedicineCard from '../components/medicine/MedicineCard';
 import UrgentCarousel from '../components/medicine/UrgentCarousel';
 import AddMedicineSheet from '../components/medicine/AddMedicineSheet';
+import MedicineDetailSheet from '../components/medicine/MedicineDetailSheet';
 import DraggableFab from '../components/DraggableFab';
 import { CustomActions } from '../components/Common/customActions';
 import fonts from '../theme/fonts';
@@ -56,6 +57,8 @@ export default function MedicineTabScreen({ navigation }) {
   const [actionsVisible, setActionsVisible] = useState(false);
   const [selectedMedicine, setSelectedMedicine] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [detailMedicine, setDetailMedicine] = useState(null);
+  const [detailSheetOpen, setDetailSheetOpen] = useState(false);
   const { summary, medicines, missed, upcoming, refetch } = useTodayDoses(activeChild?.id);
 
   const nextAttentionDose = useMemo(() => missed[0] || upcoming[0] || null, [missed, upcoming]);
@@ -92,6 +95,30 @@ export default function MedicineTabScreen({ navigation }) {
     setActionsVisible(false);
     setEditingMedicine(selectedMedicine);
     setSheetOpen(true);
+  };
+
+  const handleEditFromDetails = (medicine) => {
+    setEditingMedicine(medicine);
+    setSheetOpen(true);
+  };
+
+  const handleDeleteFromDetails = (medicine) => {
+    setSelectedMedicine(medicine);
+    showAlert({
+      title: 'Delete medicine?',
+      message: `This will remove ${medicine.name} from active medicines.`,
+      isConfirmation: true,
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      onConfirm: async () => {
+        const res = await medicineApi.deleteMedicine(medicine.id);
+        if (!res?.success) {
+          showAlert({ title: 'Delete failed', message: res?.error || 'Unable to delete medicine.' });
+          return;
+        }
+        await refetch({ force: true });
+      },
+    });
   };
 
   const deleteMedicine = async () => {
@@ -159,8 +186,12 @@ export default function MedicineTabScreen({ navigation }) {
             medicine={item}
             onGive={canEditCurrentChild ? openGive : undefined}
             onLongPress={canEditCurrentChild ? openActions : undefined}
+            onPress={(med) => {
+              setDetailMedicine(med);
+              setDetailSheetOpen(true);
+            }}
             onTimeline={() =>
-              navigation.navigate('GiveDose', {
+              navigation.navigate('MedicineHistory', {
                 medicineId: item.id,
                 childId: activeChild?.id,
               })
@@ -215,6 +246,16 @@ export default function MedicineTabScreen({ navigation }) {
           setEditingMedicine(null);
           await refetch({ force: true });
         }}
+      />
+      <MedicineDetailSheet
+        visible={detailSheetOpen}
+        medicine={detailMedicine}
+        onClose={() => {
+          setDetailSheetOpen(false);
+          setDetailMedicine(null);
+        }}
+        onEdit={handleEditFromDetails}
+        onDelete={handleDeleteFromDetails}
       />
     </SafeAreaView>
   );

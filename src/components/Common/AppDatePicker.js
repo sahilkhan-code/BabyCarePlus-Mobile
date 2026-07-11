@@ -37,6 +37,19 @@ export default function AppDatePicker({
     setVisible(true);
   };
 
+  const currentDate = value
+    ? moment(value).format('YYYY-MM-DD')
+    : mode === 'dob'
+      ? moment().year(selectedYear).format('YYYY-MM-DD')
+      : moment().format('YYYY-MM-DD');
+
+  const markedDates = {
+    [value || moment().format('YYYY-MM-DD')]: {
+      selected: true,
+      selectedColor: colors.blueTheme,
+    },
+  };
+
   return (
     <View style={[styles.container, addStyle]}>
       {/* INPUT */}
@@ -54,7 +67,11 @@ export default function AppDatePicker({
         </TouchableOpacity>
 
         <TouchableOpacity onPress={openPicker}>
-          <Icon name="calendar-month-outline" size={22} color={colors.grey71} />
+          <Icon
+            name="calendar-month-outline"
+            size={22}
+            color={colors.grey71}
+          />
         </TouchableOpacity>
       </View>
 
@@ -62,16 +79,24 @@ export default function AppDatePicker({
       <Modal visible={visible} transparent animationType="fade">
         <View style={styles.overlay}>
           <View style={styles.calendarBox}>
-
-            {/*YEAR PICKER */}
+            {/* YEAR PICKER */}
             {step === 'YEAR' && (
               <>
                 <Text style={styles.yearTitle}>Select Year</Text>
+
                 <FlatList
                   data={YEARS}
                   keyExtractor={(item) => item.toString()}
                   showsVerticalScrollIndicator={false}
                   style={{ maxHeight: hp(300) }}
+                  initialScrollIndex={YEARS.findIndex(
+                    (year) => year === selectedYear
+                  )}
+                  getItemLayout={(_, index) => ({
+                    length: hp(50),
+                    offset: hp(50) * index,
+                    index,
+                  })}
                   renderItem={({ item }) => (
                     <TouchableOpacity
                       style={[
@@ -97,31 +122,17 @@ export default function AppDatePicker({
               </>
             )}
 
-            {/*CALENDAR */}
+            {/* CALENDAR */}
             {step === 'CALENDAR' && (
               <Calendar
-                current={value ? moment(value).format('YYYY-MM-DD') : moment().format('YYYY-MM-DD')}
+                current={currentDate}
                 minDate={minDate}
                 maxDate={maxDate}
                 onDayPress={(day) => {
                   onChange(day.dateString);
                   setVisible(false);
                 }}
-                markedDates={
-                  value
-                    ? {
-                      [value]: {
-                        selected: true,
-                        selectedColor: colors.blueTheme,
-                      },
-                    }
-                    : {
-                      [moment().format('YYYY-MM-DD')]: {
-                        selected: true,
-                        selectedColor: colors.blueTheme,
-                      },
-                    }
-                }
+                markedDates={markedDates}
                 theme={{
                   todayTextColor: colors.blueTheme,
                   selectedDayBackgroundColor: colors.blueTheme,
@@ -147,7 +158,9 @@ export default function AppDatePicker({
 /* ---------------- STYLES ---------------- */
 
 const styles = StyleSheet.create({
-  container: { marginVertical: hp(10) },
+  container: {
+    marginVertical: hp(10),
+  },
 
   inputWrapper: {
     flexDirection: 'row',
@@ -174,14 +187,19 @@ const styles = StyleSheet.create({
     fontFamily: fonts.type.medium,
   },
 
-  input: { flex: 1, justifyContent: 'center' },
+  input: {
+    flex: 1,
+    justifyContent: 'center',
+  },
 
   value: {
     fontSize: fonts.size.font14,
     color: colors.black07,
   },
 
-  placeholder: { color: colors.grey88 },
+  placeholder: {
+    color: colors.grey88,
+  },
 
   overlay: {
     flex: 1,
@@ -206,6 +224,8 @@ const styles = StyleSheet.create({
   yearItem: {
     paddingVertical: hp(10),
     alignItems: 'center',
+    height: hp(50),
+    justifyContent: 'center',
   },
 
   yearActive: {
@@ -223,7 +243,10 @@ const styles = StyleSheet.create({
     fontFamily: fonts.type.semiBold,
   },
 
-  cancelBtn: { alignItems: 'center', marginTop: hp(12) },
+  cancelBtn: {
+    alignItems: 'center',
+    marginTop: hp(12),
+  },
 
   cancelText: {
     color: colors.blueTheme,
