@@ -15,6 +15,7 @@ import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import BottomTabs from './BottomTabs';
 import NotesScreen from '../screens/notes/NotesScreen';
 import RemindersScreen from '../screens/reminders/RemindersScreen';
+import CaretakersScreen from '../screens/caretakers/CaretakersScreen';
 import CustomHeader from '../components/Common/CustomHeader';
 import images from '../utils/images';
 import fonts from '../theme/fonts';
@@ -73,6 +74,7 @@ function CustomDrawerContent(props) {
         {/* ITEMS */}
         <DrawerItem label="Home" routeName="Home" icon="home-variant-outline" />
         <DrawerItem label="My Diary" routeName="Notes" icon="notebook-outline" />
+        <DrawerItem label="Caretakers & Collaborators" routeName="Caretakers" icon="account-group-outline" />
         {!isViewer ? <DrawerItem label="Reminders" routeName="Reminders" icon="bell-ring-outline" /> : null}
         <DrawerItem label="Settings" routeName="Settings" icon="cog-outline" />
       </DrawerContentScrollView>
@@ -140,6 +142,17 @@ export default function AppDrawer() {
         />
       ) : null}
 
+
+      {/* CARETAKERS → BACK + MENU */}
+      <Drawer.Screen
+        name="Caretakers"
+        component={CaretakersScreen}
+        options={{
+          header: (props) => (
+            <CustomHeader {...props} title="Caretakers & Collaborators" />
+          ),
+        }}
+      />
 
       {/* Settings → BACK + MENU */}
       <Drawer.Screen

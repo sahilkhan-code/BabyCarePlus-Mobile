@@ -6,7 +6,6 @@ import API from '../../api';
 import ChildCard from '../../components/Profile/ChildCard';
 import AddChildModal from '../../components/Profile/AddChildModal';
 import ParentCard from '../../components/Profile/ParentCard';
-import CollaborationModal from '../../components/Profile/CollaborationModal';
 import { useNavigation } from '@react-navigation/native';
 import { hp } from '../../components/Common/HeightWidthRation';
 import fonts from '../../theme/fonts';
@@ -27,10 +26,6 @@ export default function ProfileScreen() {
   const [loading, setLoading] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [editChild, setEditChild] = useState(null);
-  const [showCollab, setShowCollab] = useState(false);
-  const [collabChild, setCollabChild] = useState(null);
-
-
   useEffect(() => {
     fetchChildren();
   }, [fetchChildren]);
@@ -49,16 +44,6 @@ export default function ProfileScreen() {
     return () => eventBus.off('CHILDREN_UPDATED', onChildrenUpdated);
   }, [fetchChildren]);
 
-  useEffect(() => {
-    const onInviteToken = ({ token }) => {
-      if (!token) return;
-      setCollabChild(activeChild || children?.[0] || null);
-      setShowCollab(true);
-    };
-
-    eventBus.on('INVITE_TOKEN_RECEIVED', onInviteToken);
-    return () => eventBus.off('INVITE_TOKEN_RECEIVED', onInviteToken);
-  }, [activeChild, children]);
 
   const fetchChildren = useCallback(async () => {
     setLoading(true);
@@ -114,8 +99,7 @@ export default function ProfileScreen() {
   };
 
   const openCollab = (child) => {
-    setCollabChild(child);
-    setShowCollab(true);
+    navigation.navigate('Caretakers');
   };
 
   return (
@@ -176,25 +160,6 @@ export default function ProfileScreen() {
         onClose={() => setShowAdd(false)}
         onAdded={fetchChildren}
         editChild={editChild}
-      />
-      <CollaborationModal
-        visible={showCollab}
-        onClose={() => setShowCollab(false)}
-        child={collabChild}
-        currentUserId={user?.id}
-        onUpdated={async (result) => {
-          await fetchChildren();
-          if (result?.selectChildId) {
-            const listRes = await API.children.list();
-            if (listRes.success) {
-              const rows = Array.isArray(listRes.data) ? listRes.data : [];
-              const selected = rows.find((c) => c.id === result.selectChildId);
-              if (selected) {
-                switchChild(selected);
-              }
-            }
-          }
-        }}
       />
     </View>
   );
