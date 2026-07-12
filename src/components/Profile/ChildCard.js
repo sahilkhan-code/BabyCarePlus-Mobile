@@ -83,8 +83,8 @@ export default function ChildCard({
         </Text>
       </View>
 
-      <TouchableOpacity onPress={() => onCollaborate?.(child)} style={styles.collabBtn}>
-        <Text style={styles.collabBtnText}>Collaborate</Text>
+      <TouchableOpacity onPress={() => onCollaborate?.(child)} style={[styles.collabBtn, isActive && { backgroundColor: colors.whiteFF }]}>
+        <Text style={[styles.collabBtnText, isActive && { color: colors.blueTheme }]}>Collaborate</Text>
       </TouchableOpacity>
 
       <CustomActions
@@ -105,8 +105,8 @@ const styles = StyleSheet.create({
     marginBottom: hp(10),
     alignItems: 'center',
     elevation: 4,
-    borderWidth:0.2,
-    borderColor:colors.greyD1
+    borderWidth: 0.2,
+    borderColor: colors.greyD1
   },
 
   activeCard: {

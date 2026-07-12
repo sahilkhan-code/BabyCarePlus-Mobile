@@ -31,11 +31,17 @@ const statusColor = {
   SKIPPED: colors.orange,
 };
 
-function QuickAction({ title, sub, icon, onPress }) {
+const QUICK_ACTIONS = [
+  { key: 'skip', title: 'Skip Dose', sub: 'Mark as skipped', icon: 'close-circle-outline', bg: '#FFF3E0', iconColor: '#FF9800' },
+  { key: 'missed', title: 'Mark Missed', sub: 'Dose was missed', icon: 'clock-remove-outline', bg: '#FFEBEE', iconColor: '#F44336' },
+  { key: 'note', title: 'Add Note', sub: 'Attach a note', icon: 'note-text-outline', bg: '#E3F2FD', iconColor: '#2196F3' },
+];
+
+function QuickAction({ title, sub, icon, bg, iconColor, onPress }) {
   return (
     <TouchableOpacity style={styles.action} onPress={onPress}>
-      <View style={styles.actionIconWrap}>
-        <Icon name={icon} size={wp(13)} color={colors.blue} />
+      <View style={[styles.actionIconWrap, { backgroundColor: bg }]}>
+        <Icon name={icon} size={wp(30)} color={iconColor} />
       </View>
       <Text style={styles.actionTitle}>{title}</Text>
       <Text style={styles.actionSub}>{sub}</Text>
@@ -191,22 +197,13 @@ export default function GiveDoseScreen({ navigation, route }) {
 
   const doAction = async (action) => {
     if (!target?.id) return;
-    if (action === 'repeat') {
-      await medicineApi.updateDose(target.id, {
-        status: 'TAKEN',
-        givenAt: new Date().toISOString(),
-        givenBy: user?.name || 'Caregiver',
-      });
-      await refetch();
-      return;
-    }
-    if (action === 'snooze') {
-      await medicineApi.snoozeDose(target.id, 30);
-      await refetch();
-      return;
-    }
     if (action === 'skip') {
       await medicineApi.updateDose(target.id, { status: 'SKIPPED', notes: quickNote || undefined });
+      await refetch();
+      return;
+    }
+    if (action === 'missed') {
+      await medicineApi.updateDose(target.id, { status: 'MISSED', notes: quickNote || undefined });
       await refetch();
       return;
     }
@@ -276,21 +273,32 @@ export default function GiveDoseScreen({ navigation, route }) {
         <Text style={styles.sectionLabel}>Who's giving it?</Text>
         <View style={styles.caregiverCard}>
           <View style={styles.caregiverLeft}>
-            <Icon name="account-heart-outline" size={wp(18)} color={colors.t1} style={styles.caregiverAvatar} />
+            <View style={styles.caregiverAvatarWrap}>
+              <Icon name="account-circle" size={wp(50)} color="#42A5F5" />
+            </View>
             <View>
-              <Text style={styles.caregiverName}>{user?.name || 'You'} (You)</Text>
-              <Text style={styles.caregiverHint}>{lastGiven ? `Given at ${moment(lastGiven).format('h:mm A')}` : 'No dose logged yet'}</Text>
+              <Text style={styles.caregiverName}>{user?.name || 'Caregiver'}</Text>
+              {lastGiven ? (
+                <Text style={styles.caregiverHint}>Given at {moment(lastGiven).format('h:mm A')}</Text>
+              ) : null}
             </View>
           </View>
           <Text style={styles.caregiverTag}>You</Text>
         </View>
 
         <Text style={styles.sectionLabel}>Quick Actions</Text>
-        <View style={styles.grid}>
-          <QuickAction title="Repeat Last" sub="Same dose, now" icon="repeat" onPress={() => doAction('repeat')} />
-          <QuickAction title="Snooze 30m" sub="Remind me later" icon="alarm-snooze" onPress={() => doAction('snooze')} />
-          <QuickAction title="Skip Dose" sub="Mark skipped" icon="close-thick" onPress={() => doAction('skip')} />
-          <QuickAction title="Add Note" sub="Attach note" icon="note-edit-outline" onPress={() => doAction('note')} />
+        <View style={styles.actionRow}>
+          {QUICK_ACTIONS.map((qa) => (
+            <QuickAction
+              key={qa.key}
+              title={qa.title}
+              sub={qa.sub}
+              icon={qa.icon}
+              bg={qa.bg}
+              iconColor={qa.iconColor}
+              onPress={() => doAction(qa.key)}
+            />
+          ))}
         </View>
 
         {noteOpen ? (
@@ -523,8 +531,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  caregiverAvatarWrap: {
+    width: wp(50),
+    height: wp(50),
+    borderRadius: wp(50),
+    backgroundColor: '#E3F2FD',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: wp(10),
+  },
   caregiverAvatar: {
-    marginRight: wp(8),
+    marginRight: wp(38),
   },
   caregiverName: {
     color: colors.t1,
@@ -545,27 +562,26 @@ const styles = StyleSheet.create({
     fontFamily: fonts.type.semiBold,
     fontSize: fonts.size.font10,
   },
-  grid: {
+  actionRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     justifyContent: 'space-between',
   },
   action: {
-    width: '48.5%',
+    flex: 1,
+    alignItems: 'center',
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
-    paddingHorizontal: wp(10),
+    paddingHorizontal: wp(6),
     paddingVertical: hp(10),
-    marginBottom: hp(8),
+    marginHorizontal: wp(3),
     ...shadow.card,
   },
   actionIconWrap: {
-    width: wp(26),
-    height: wp(26),
-    borderRadius: wp(8),
-    backgroundColor: colors.blueLight,
+    width: wp(44),
+    height: wp(44),
+    borderRadius: wp(22),
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: hp(6),

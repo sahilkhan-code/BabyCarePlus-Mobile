@@ -150,6 +150,8 @@ export default function GrowthScreen() {
         : moment().format('YYYY-MM-DD'),
     };
 
+    console.log('payloadddd', payload)
+
     if (selectedRecord) {
       await API.growth.update(selectedRecord.id, payload);
     } else {
@@ -263,9 +265,9 @@ export default function GrowthScreen() {
               onLongPress={
                 canEditCurrentChild
                   ? () => {
-                      setSelectedRecord(record);
-                      setActionsVisible(true);
-                    }
+                    setSelectedRecord(record);
+                    setActionsVisible(true);
+                  }
                   : undefined
               }
               style={styles.card}

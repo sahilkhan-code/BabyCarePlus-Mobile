@@ -23,6 +23,11 @@ import SwipeableSheet from './SwipeableSheet';
 import { showAlert } from '../../context/AlertContext';
 
 const TYPES = ['Wet', 'Dirty', 'Mixed'];
+const TYPE_ICONS = {
+    Wet: 'water-outline',
+    Dirty: 'emoticon-poop',
+    Mixed: 'swap-horizontal-bold',
+};
 const REMINDERS = [2, 4];
 const COLORS_LIST = ['Yellow', 'Mustard', 'Green', 'Brown', 'Black', 'Red'];
 const CONSISTENCY_LIST = ['Loose', 'Seedy', 'Thick', 'Normal', 'Dry'];
@@ -139,11 +144,12 @@ export default function DiaperSheet({ visible, onClose, onSave }) {
 
                     {/* TYPE */}
                     <Text style={styles.label}>Type</Text>
-                    <View style={styles.row}>
+                    <View style={styles.typeRow}>
                         {TYPES.map(t => (
-                            <Chip
+                            <TypeChip
                                 key={t}
                                 label={t}
+                                icon={TYPE_ICONS[t]}
                                 active={type === t}
                                 onPress={() => setType(t)}
                             />
@@ -291,6 +297,40 @@ export default function DiaperSheet({ visible, onClose, onSave }) {
     );
 }
 
+/* TYPE CHIP — big icon on top, text below, colorful */
+const TYPE_COLORS = {
+    Wet: { bg: '#E3F2FD', activeBg: '#42A5F5', icon: '#42A5F5', text: '#1565C0' },
+    Dirty: { bg: '#F3E5F5', activeBg: '#AB47BC', icon: '#AB47BC', text: '#7B1FA2' },
+    Mixed: { bg: '#FFF3E0', activeBg: '#FFA726', icon: '#FFA726', text: '#E65100' },
+};
+
+function TypeChip({ label, icon, active, onPress }) {
+    const tc = TYPE_COLORS[label] || TYPE_COLORS.Wet;
+    return (
+        <TouchableOpacity
+            onPress={onPress}
+            style={[
+                styles.typeChip,
+                { backgroundColor: active ? tc.activeBg : tc.bg },
+                active && styles.typeChipActive,
+            ]}
+        >
+            <Icon
+                name={icon}
+                size={32}
+                color={active ? colors.whiteFF : tc.icon}
+            />
+            <Text style={[
+                styles.typeChipText,
+                { color: active ? colors.whiteFF : tc.text },
+                active && styles.typeChipTextActive,
+            ]}>
+                {label}
+            </Text>
+        </TouchableOpacity>
+    );
+}
+
 /* CHIP */
 function Chip({ label, active, onPress }) {
     return (
@@ -352,12 +392,45 @@ const styles = StyleSheet.create({
         fontSize: fonts.size.font11,
         color: colors.grey6A,
     },
+    typeRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        marginBottom: hp(16),
+    },
+    typeChip: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: hp(14),
+        marginHorizontal: wp(4),
+        borderRadius: 50,
+        borderWidth: 1.5,
+        borderColor: 'transparent',
+    },
+    typeChipActive: {
+        borderColor: colors.whiteFF,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.15,
+        shadowRadius: 4,
+        elevation: 4,
+    },
+    typeChipText: {
+        marginTop: hp(6),
+        fontSize: fonts.size.font13,
+        fontFamily: fonts.type.semiBold,
+    },
+    typeChipTextActive: {
+        color: colors.whiteFF,
+    },
     row: {
         flexDirection: 'row',
         flexWrap: 'wrap',
         marginBottom: hp(12),
     },
     chip: {
+        flexDirection: 'row',
+        alignItems: 'center',
         paddingHorizontal: wp(14),
         height: hp(34),
         borderRadius: 18,

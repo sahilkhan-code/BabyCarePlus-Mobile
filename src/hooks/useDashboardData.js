@@ -6,6 +6,7 @@ export default function useDashboardData(childId) {
     today: { feeds: 0, sleepMin: 0, diapers: 0 },
     lastGrowth: null,
     nextVaccine: null,
+    nextMedicine: null,
     remindersCount: 0,
     streak: { current: 0, best: 0, activeToday: false },
     achievements: [],
@@ -22,6 +23,8 @@ export default function useDashboardData(childId) {
 
     try {
       const res = await API.dashboard.get(childId);
+
+      console.log('Dashboard data fetched:', res);
 
       if (res?.success) {
         setData({
