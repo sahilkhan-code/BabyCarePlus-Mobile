@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import Slider from '@react-native-community/slider';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 
 import API from '../../api';
@@ -21,12 +22,12 @@ import { FeedRunningContext } from '../../context/FeedRunningContext';
 import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
+import { useAppTheme } from '../../context/AppThemeContext';
 
 const { FeedingModule } = NativeModules;
 
 const FEED_TYPES = ['Nursing', 'Bottle', 'Other Food'];
 const REMINDER_OPTIONS = [2, 5, 10];
-const BOTTLE_AMOUNTS = [30, 60, 90, 120, 150];
 const FOOD_COLUMNS = 4;
 const FOOD_ROWS = 3;
 const FOODS_PER_PAGE = FOOD_COLUMNS * FOOD_ROWS;
@@ -474,15 +475,15 @@ export default function FeedSheet({ visible, onClose, onSave }) {
 
     const finalSplit = sideAnchorMs && running && !paused
       ? appendSeconds(
-          leftSecondsBase,
-          rightSecondsBase,
-          currentSide,
-          Math.floor((Date.now() - sideAnchorMs) / 1000)
-        )
+        leftSecondsBase,
+        rightSecondsBase,
+        currentSide,
+        Math.floor((Date.now() - sideAnchorMs) / 1000),
+      )
       : { leftSec: leftSecondsBase, rightSec: rightSecondsBase };
 
     const sideNote = `Nursing split - Left: ${formatClock(finalSplit.leftSec)}, Right: ${formatClock(
-      finalSplit.rightSec
+      finalSplit.rightSec,
     )}`;
     const mergedNote = note?.trim() ? `${note.trim()}\n${sideNote}` : sideNote;
 
@@ -514,6 +515,10 @@ export default function FeedSheet({ visible, onClose, onSave }) {
       return;
     }
 
+    if (!running) {
+      await startNursing(currentSide);
+      return;
+    }
     await saveNursing();
   };
 
@@ -641,40 +646,38 @@ export default function FeedSheet({ visible, onClose, onSave }) {
 
         {feedType === 'Bottle' && (
           <>
-            <Text style={styles.label}>Amount (ml)</Text>
-            <View style={styles.row}>
-              {BOTTLE_AMOUNTS.map((ml) => (
-                <Chip
-                  key={ml}
-                  label={`${ml} ml`}
-                  active={amount === String(ml)}
-                  onPress={() => {
-                    setAmount(String(ml));
-                    setIsCustomAmount(false);
-                  }}
-                />
-              ))}
-              <Chip
-                label="Custom"
-                active={isCustomAmount}
-                onPress={() => {
-                  setIsCustomAmount(true);
-                  setAmount('');
-                }}
-              />
+            {/* Large Amount Display */}
+            <View style={bottleStyles.displayContainer}>
+              <Text style={bottleStyles.displayValue}>
+                {amount || '0'}
+              </Text>
+              <Text style={bottleStyles.displayUnit}>ml</Text>
             </View>
 
-            {isCustomAmount ? (
+            {/* Touch Slider */}
+            <Text style={styles.label}>Slide to set amount</Text>
+            <BottleSlider
+              value={Number(amount) || 0}
+              onChange={(v) => {
+                setAmount(String(v));
+                setIsCustomAmount(false);
+              }}
+            />
+
+            {/* Custom Input */}
+            <View style={bottleStyles.customInputWrap}>
               <AppInput
+                label="Or type manually"
                 placeholder="Enter ml"
                 keyboardType="number-pad"
                 value={customAmount}
                 onChangeText={(v) => {
                   setCustomAmount(v);
                   setAmount(v);
+                  if (v) setIsCustomAmount(true);
                 }}
               />
-            ) : null}
+            </View>
 
             <AppInput
               label="Note (optional)"
@@ -834,6 +837,96 @@ function FoodImage({ imageUrl, active, emoji }) {
   );
 }
 
+const SLIDER_MARKS = [
+  { ml: 30, icon: 'water', color: '#FB7185', size: hp(16) },
+  { ml: 100, icon: 'water', color: '#38BDF8', size: hp(30) },
+  { ml: 200, icon: 'water', color: '#3B82F6', size: hp(42) },
+];
+
+function BottleSlider({ value, onChange }) {
+  const { colors } = useAppTheme();
+
+  const MIN_ML = 0;
+  const MAX_ML = 250;
+  const STEP = 5;
+
+  const [sliderWidth, setSliderWidth] = useState(0);
+
+  // Approximate thumb radius so marks align with thumb center
+  const THUMB_SIZE = 25;
+  const TRACK_PADDING = THUMB_SIZE / 2;
+
+  return (
+    <View style={bottleStyles.sliderContainer}>
+      <View
+        style={bottleStyles.sliderTrackWrap}
+        onLayout={(e) => {
+          setSliderWidth(e.nativeEvent.layout.width);
+        }}
+      >
+        {/* Marks */}
+        <View style={bottleStyles.marksRow}>
+          {sliderWidth > 0 &&
+            SLIDER_MARKS.map((mark) => {
+              const usableWidth = sliderWidth - TRACK_PADDING * 2;
+
+              const left =
+                TRACK_PADDING +
+                (mark.ml / MAX_ML) * usableWidth;
+
+              return (
+                <View
+                  key={mark.ml}
+                  style={[
+                    bottleStyles.mark,
+                    {
+                      left,
+                      transform: [{ translateX: -20 }], // half of mark width
+                    },
+                  ]}
+                >
+                  <Icon
+                    name={mark.icon}
+                    size={mark.size}
+                    color={mark.color}
+                  />
+                  <Text
+                    style={[
+                      bottleStyles.markLabel,
+                      { color: mark.color },
+                    ]}
+                  >
+                    {mark.ml}
+                  </Text>
+                </View>
+              );
+            })}
+        </View>
+
+        {/* Slider */}
+        <Slider
+          style={{
+            width: '100%',
+            height: hp(40),
+            marginTop: hp(20)
+          }}
+          value={value}
+          onValueChange={(v) =>
+            onChange?.(Math.round(v / STEP) * STEP)
+          }
+          minimumValue={MIN_ML}
+          maximumValue={MAX_ML}
+          step={STEP}
+          minimumTrackTintColor={colors.blueTheme}
+          maximumTrackTintColor={colors.greyD1}
+          thumbTintColor={colors.blueTheme}
+          thumbSize={25}
+        />
+      </View>
+    </View>
+  );
+}
+
 function Chip({ label, active, onPress }) {
   return (
     <TouchableOpacity onPress={onPress} style={[styles.chip, active ? styles.chipActive : null]}>
@@ -841,6 +934,52 @@ function Chip({ label, active, onPress }) {
     </TouchableOpacity>
   );
 }
+
+const bottleStyles = StyleSheet.create({
+  displayContainer: {
+    alignItems: 'center',
+    marginBottom: hp(12),
+    paddingVertical: hp(10),
+  },
+  displayValue: {
+    fontSize: hp(48),
+    fontFamily: fonts.type.bold,
+    color: '#1E293B',
+    lineHeight: hp(52),
+  },
+  displayUnit: {
+    fontSize: fonts.size.font14,
+    fontFamily: fonts.type.semiBold,
+    color: '#94A3B8',
+    marginTop: hp(-4),
+  },
+  customInputWrap: {
+    marginBottom: hp(8),
+  },
+  sliderContainer: {
+    marginBottom: hp(16),
+    marginHorizontal: wp(16),
+    marginTop: hp(15),
+  },
+  marksRow: {
+    height: hp(40),
+    position: 'relative',
+    marginBottom: hp(2),
+  },
+  mark: {
+    position: 'absolute',
+    alignItems: 'center',
+    transform: [{ translateX: -wp(9) }],
+  },
+  markLabel: {
+    fontSize: fonts.size.font9,
+    fontFamily: fonts.type.semiBold,
+    marginTop: hp(1),
+  },
+  sliderTrackWrap: {
+    paddingHorizontal: wp(2),
+  },
+});
 
 const styles = StyleSheet.create({
   sheetScroll: {
@@ -878,8 +1017,9 @@ const styles = StyleSheet.create({
   },
   sideCirclesRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'space-around',
     marginBottom: hp(8),
+
   },
   sideCircle: {
     width: wp(145),
@@ -924,7 +1064,7 @@ const styles = StyleSheet.create({
     color: colors.blueTheme,
   },
   hintText: {
-    marginBottom: hp(10),
+    marginVertical: hp(16),
     fontSize: fonts.size.font11,
     color: colors.grey6A,
     fontFamily: fonts.type.medium,
@@ -1157,5 +1297,22 @@ const styles = StyleSheet.create({
     fontSize: fonts.size.font14,
     color: colors.whiteFF,
     fontFamily: fonts.type.bold,
+  },
+  mark: {
+    position: 'absolute',
+    width: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  marksRow: {
+    position: 'absolute',
+    width: '100%',
+    top: -hp(50), // adjust if needed
+  },
+
+  sliderTrackWrap: {
+    width: '100%',
+    justifyContent: 'center',
   },
 });
