@@ -21,6 +21,35 @@ jest.mock('../src/services/firebaseMessagingService', () => ({
   handleFirebaseBackgroundMessage: jest.fn(),
   syncFcmTokenToBackend: jest.fn(),
 }));
+jest.mock('react-native-auth0', () => {
+  const Auth0Mock = function () {
+    return {
+      webAuth: {
+        authorize: jest.fn(),
+        clearSession: jest.fn(),
+      },
+      auth: {
+        passwordRealm: jest.fn(),
+        createUser: jest.fn(),
+        resetPassword: jest.fn(),
+        userInfo: jest.fn(),
+      },
+    };
+  };
+
+  return {
+    __esModule: true,
+    default: Auth0Mock,
+    Auth0Provider: ({ children }: any) => children,
+    useAuth0: () => ({
+      authorize: jest.fn(),
+      clearSession: jest.fn(),
+      user: null,
+      error: null,
+      isLoading: false,
+    }),
+  };
+});
 
 import App from '../App';
 

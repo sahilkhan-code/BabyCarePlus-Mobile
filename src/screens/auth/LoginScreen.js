@@ -15,30 +15,22 @@ import AppButton from '../../components/Common/AppButton';
 import AppInput from '../../components/Common/AppInput';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import images from '../../utils/images';
-import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import fonts from '../../theme/fonts';
 import ForgotPasswordModal from '../../components/Common/ForgotPasswordComponent';
 import { useLoader } from '../../context/LoaderContext';
 import { showAlert } from '../../context/AlertContext';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import API from '../../api';
 import { normalizeEmail, validateEmail, validatePassword } from '../../utils/validation';
 import { analyticsEvents } from '../../services/analyticsService';
 import { recordError } from '../../services/crashService';
 import { MEDICAL_DISCLAIMER, PRIVACY_POLICY_URL, TERMS_URL } from '../../config/legal';
 import { useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
 
-const normalizeAuthResponse = (res) => {
-  if (res?.data?.user && res?.data?.token) {
-    return { user: res.data.user, token: res.data.token };
-  }
-
-  if (res?.data?.data?.user && res?.data?.data?.token) {
-    return { user: res.data.data.user, token: res.data.data.token };
-  }
-
-  throw new Error('Invalid auth response');
-};
+import {
+  loginWithGoogleAuth0,
+  loginWithPassword,
+  resetPasswordAuth0,
+} from '../../services/auth0Service';
 
 const LoginScreen = ({ navigation }) => {
   const { login } = useContext(AuthContext);
@@ -62,28 +54,35 @@ const LoginScreen = ({ navigation }) => {
     const safeEmail = normalizeEmail(email);
     const passwordError = validatePassword(password);
     if (!validateEmail(safeEmail)) {
-      showAlert({ title: 'Validation', message: 'Please enter a valid email address.' });
+      showAlert({ title: "Validation", message: "Please enter a valid email address." });
       return;
     }
     if (passwordError) {
-      showAlert({ title: 'Validation', message: passwordError });
+      showAlert({ title: "Validation", message: passwordError });
       return;
     }
 
     try {
       setSubmitting(true);
       showLoader('Signing in...');
-      const res = await API.user.login({ email: safeEmail, password });
+
+      const auth0Res = await loginWithPassword(safeEmail, password);
+
+      const token = auth0Res?.credentials?.accessToken;
+      const user = auth0Res?.user;
+
       hideLoader();
       setSubmitting(false);
 
-      if (!res?.success) {
-        analyticsEvents.loginFailed('invalid_credentials');
-        showAlert({ title: 'Login Error', message: res?.error || res?.message || 'Login failed' });
+      if (!token || !user || !user?.sub) {
+        analyticsEvents.loginFailed('no_token_or_no_sub');
+        showAlert({
+          title: "Sign-In Error",
+          message: "Invalid email or password. Please check your credentials and try again.",
+        });
         return;
       }
 
-      const { user, token } = normalizeAuthResponse(res);
       await login(user, token);
       analyticsEvents.loginSuccess('email');
 
@@ -91,8 +90,11 @@ const LoginScreen = ({ navigation }) => {
       hideLoader();
       setSubmitting(false);
       analyticsEvents.loginFailed('exception');
-      recordError(err, { area: 'login_email' });
-      showAlert({ title: 'Error', message: 'Unable to sign in. Please check your network and try again.' });
+      recordError(err, { area: "login_email" });
+      showAlert({
+        title: "Sign-In Error",
+        message: err?.message || "Unable to sign in. Please try again.",
+      });
     }
   };
 
@@ -102,28 +104,22 @@ const LoginScreen = ({ navigation }) => {
     try {
       setGoogleSubmitting(true);
       showLoader('Signing in with Google...');
-      await GoogleSignin.hasPlayServices();
-      try {
-        await GoogleSignin.signOut();
-      } catch (err) {
-        // No previous signed-in account; proceed to account chooser.
-      }
-      const userInfo = await GoogleSignin.signIn();
 
-      const res = await API.user.googleLogin({
-        idToken: userInfo.data.idToken,
-      });
+      const auth0Res = await loginWithGoogleAuth0();
+      const token = auth0Res?.credentials?.accessToken;
+      const user = auth0Res?.user;
+
+      console.log('gLogin', auth0Res, 'user', user, 'token', token)
 
       hideLoader();
       setGoogleSubmitting(false);
 
-      if (!res?.success) {
+      if (!token || !user || !user?.sub) {
         analyticsEvents.loginFailed('google_failed');
-        showAlert({ title: 'Google Login Error', message: res?.message || 'Google login failed' });
+        showAlert({ title: 'Google Login Error', message: 'Google sign-in failed' });
         return;
       }
 
-      const { user, token } = normalizeAuthResponse(res);
       await login(user, token);
       analyticsEvents.loginSuccess('google');
 
@@ -132,7 +128,10 @@ const LoginScreen = ({ navigation }) => {
       setGoogleSubmitting(false);
       analyticsEvents.loginFailed('google_exception');
       recordError(error, { area: 'login_google' });
-      showAlert({ title: 'Error', message: 'Google sign-in failed' });
+      showAlert({
+        title: 'Google Sign In',
+        message: error?.message || 'Google sign-in could not be completed.',
+      });
     }
   };
 
@@ -150,23 +149,20 @@ const LoginScreen = ({ navigation }) => {
     }
     try {
       setForgotSubmitting(true);
-      const res = await API.user.forgotPassword(safeForgotEmail);
+      await resetPasswordAuth0(safeForgotEmail);
       setForgotSubmitting(false);
-
-      if (!res.success) {
-        showAlert({ title: 'Error', message: res.message || 'Failed to send email' });
-        return;
-      }
 
       setForgotVisible(false);
       setForgotEmail('');
-      showAlert({ title: 'Success', message: 'Reset password link sent to your email' });
+      showAlert({
+        title: 'Check your email',
+        message: 'A password reset link has been sent to your email address.',
+      });
     } catch (e) {
       setForgotSubmitting(false);
       recordError(e, { area: 'forgot_password' });
-      showAlert({ title: 'Error', message: 'Something went wrong' });
+      showAlert({ title: 'Error', message: e?.message || 'Something went wrong sending reset link.' });
     }
-
   };
 
   return (
@@ -371,11 +367,6 @@ const createStyles = (colors) => StyleSheet.create({
     fontSize: fonts.size.font10,
     color: colors.grey71,
   },
-});
-
-GoogleSignin.configure({
-  webClientId:
-    '287704850791-4h86l8b0nc8s87hottrkki4av0aqo3i2.apps.googleusercontent.com',
 });
 
 export default LoginScreen;

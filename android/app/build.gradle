@@ -83,12 +83,14 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace "com.babycareplus"
+
     defaultConfig {
         applicationId "com.babycareplus"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0.0"
+        manifestPlaceholders = [auth0Domain: "dev-sahil77.us.auth0.com", auth0Scheme: "babycareplus"]
     }
     splits {
         abi {

@@ -1,7 +1,7 @@
 
 import axios from 'axios';
 import EncryptedStorage from 'react-native-encrypted-storage';
-import { authToken, setAuthToken } from '../context/AuthContext';
+import { authToken } from '../context/AuthContext';
 import { BASE_URL } from '../utils/constants';
 import eventBus from '../utils/eventBus';
 
@@ -12,8 +12,6 @@ const apiClient = axios.create({
 const API_DEBUG = {
   enabled: false,
 };
-
-let refreshPromise = null;
 
 const normalizeHeaders = (headers) => {
   if (!headers) return {};
@@ -75,40 +73,6 @@ const logApi = (type, config, responseData) => {
   console.log(curl);
 };
 
-const refreshSessionToken = async (failedToken) => {
-  if (!refreshPromise) {
-    refreshPromise = (async () => {
-      const storedToken = failedToken || authToken || (await EncryptedStorage.getItem('AUTH_TOKEN'));
-      if (!storedToken) {
-        throw new Error('No token available for refresh');
-      }
-
-      const res = await axios.post(
-        `${BASE_URL}/api/auth/refresh`,
-        {},
-        {
-          headers: {
-            Authorization: `Bearer ${storedToken}`,
-          },
-        }
-      );
-
-      const nextToken = res?.data?.data?.token;
-      if (!nextToken) {
-        throw new Error('Token refresh response was invalid');
-      }
-
-      setAuthToken(nextToken);
-      await EncryptedStorage.setItem('AUTH_TOKEN', nextToken);
-      return nextToken;
-    })().finally(() => {
-      refreshPromise = null;
-    });
-  }
-
-  return refreshPromise;
-};
-
 /* ---------------- REQUEST INTERCEPTOR ---------------- */
 apiClient.interceptors.request.use(
   async (config) => {
@@ -154,33 +118,6 @@ apiClient.interceptors.response.use(
 
     const status = error.response.status;
     const hadAuthHeader = Boolean(error?.config?.headers?.Authorization);
-    const isRefreshRequest = String(error?.config?.url || '').includes('/auth/refresh');
-
-    if (status === 401 && hadAuthHeader && !isRefreshRequest && !error?.config?._retry) {
-      const originalConfig = error.config;
-      originalConfig._retry = true;
-
-      return refreshSessionToken(originalConfig.headers.Authorization.replace(/^Bearer\s+/i, ''))
-        .then((nextToken) => {
-          originalConfig.headers = originalConfig.headers || {};
-          originalConfig.headers.Authorization = `Bearer ${nextToken}`;
-          return apiClient(originalConfig);
-        })
-        .catch(() => {
-          eventBus.emit('AUTH_UNAUTHORIZED', {
-            status,
-            url: error?.config?.url || '',
-          });
-          return Promise.reject({
-            status,
-            message:
-              error.response.data?.message ||
-              error.response.data?.error ||
-              'Session expired',
-          });
-        });
-    }
-
     if (status === 401 && hadAuthHeader) {
       eventBus.emit('AUTH_UNAUTHORIZED', {
         status,

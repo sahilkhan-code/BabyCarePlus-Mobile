@@ -8,14 +8,16 @@ import {
   DarkTheme,
 } from '@react-navigation/native';
 import { AppState, Linking, StatusBar } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context'; // ⭐ ADD THIS
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Auth0Provider } from 'react-native-auth0';
+import { AUTH0_CONFIG } from './src/config/auth0';
 import packageJson from './package.json';
 
 import { store } from './src/store';
 import RootNavigator from './src/navigation/RootNavigator';
 
-import { AuthProvider } from './src/context/AuthContext';
-import { AlertProvider, useAlert } from './src/context/AlertContext';
+import { AuthProvider, AuthContext } from './src/context/AuthContext';
+import { AlertProvider, useAlert, showAlert } from './src/context/AlertContext';
 import { LoaderProvider, useLoader } from './src/context/LoaderContext';
 import GlobalAlert from './src/components/Common/GlobalAlert';
 import GlobalLoader from './src/components/Common/GlobalLoader';
@@ -36,12 +38,10 @@ import { initFirebaseMessaging } from './src/services/firebaseMessagingService';
 import AppErrorBoundary from './src/components/Common/AppErrorBoundary';
 import { trackScreenView, setAnalyticsUser } from './src/services/analyticsService';
 import { recordError, setCrashUser } from './src/services/crashService';
-import { AuthContext } from './src/context/AuthContext';
 import { AppThemeProvider, useAppTheme } from './src/context/AppThemeContext';
 import API from './src/api';
 import eventBus from './src/utils/eventBus';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { showAlert } from './src/context/AlertContext';
 import { syncNotificationState } from './src/services/notificationSyncService';
 
 const PENDING_INVITE_TOKEN_KEY = 'PENDING_INVITE_TOKEN';
@@ -89,7 +89,6 @@ const navigateFromNotification = (payload = {}) => {
       return;
 
     default:
-      // Safe fallback for unknown future notification types.
       navigationRef.navigate('App', {
         screen: 'Home',
         params: { screen: 'Dashboard' },
@@ -370,23 +369,25 @@ export default function App() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider> {/* ⭐ THIS FIXES YOUR ERROR */}
+      <SafeAreaProvider>
         <AppErrorBoundary>
-          <Provider store={store}>
-            <AuthProvider>
-              <AppThemeProvider>
-                <LoaderProvider>
-                  <AlertProvider>
-                    <FeedRunningProvider>
-                      <SleepRunningProvider>
-                        <AppWithModals />
-                      </SleepRunningProvider>
-                    </FeedRunningProvider>
-                  </AlertProvider>
-                </LoaderProvider>
-              </AppThemeProvider>
-            </AuthProvider>
-          </Provider>
+          <Auth0Provider domain={AUTH0_CONFIG.domain} clientId={AUTH0_CONFIG.clientId}>
+            <Provider store={store}>
+              <AuthProvider>
+                <AppThemeProvider>
+                  <LoaderProvider>
+                    <AlertProvider>
+                      <FeedRunningProvider>
+                        <SleepRunningProvider>
+                          <AppWithModals />
+                        </SleepRunningProvider>
+                      </FeedRunningProvider>
+                    </AlertProvider>
+                  </LoaderProvider>
+                </AppThemeProvider>
+              </AuthProvider>
+            </Provider>
+          </Auth0Provider>
         </AppErrorBoundary>
       </SafeAreaProvider>
     </GestureHandlerRootView>

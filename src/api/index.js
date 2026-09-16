@@ -7,30 +7,12 @@ const API = {
     get: (childId) => get(`/dashboard/${childId}`, { hideLoader: true }),
   },
   user: {
-    login: (data) => post(API_URL.login, data),
-
-    register: (formData) =>
-      post(API_URL.register, formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      }),
-
-    logout: () => post(API_URL.logout),
-
-    googleLogin: (data) => post('/auth/google', data),
-
-    forgotPassword: (email) =>
-      post('/auth/forgot-password', { email }),
-
-    resetPassword: (payload) =>
-      post('/auth/reset-password', payload),
-
+    getProfile: () => get('/user/profile', { hideLoader: true }),
     getPreferences: () => get('/user/preferences'),
     updatePreferences: (data) => patch('/user/preferences', data),
+    syncAvatar: (picture) => patch('/user/avatar', { picture }, { hideLoader: true }),
     deleteAccount: (confirmationText) => del('/user/delete-account', { data: { confirmationText } }),
     exportData: () => get('/user/export'),
-    refresh: () => post('/auth/refresh', {}, { hideLoader: true }),
   },
 
   /* ---------------- CHILDREN ---------------- */

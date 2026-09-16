@@ -12,12 +12,10 @@ import {
 
 import AppInput from '../../components/Common/AppInput';
 import AppButton from '../../components/Common/AppButton';
-import API from '../../api';
 import { showAlert } from '../../context/AlertContext';
 import SuccessModal from '../../components/Common/SuccessModal';
 import { useNavigation } from '@react-navigation/native';
 
-import ImagePicker from 'react-native-image-crop-picker';
 import images from '../../utils/images';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import { useLoader } from '../../context/LoaderContext';
@@ -27,6 +25,7 @@ import { normalizeEmail, normalizeText, validateEmail, validatePassword } from '
 import { analyticsEvents } from '../../services/analyticsService';
 import { recordError } from '../../services/crashService';
 import { useThemedStyles } from '../../context/AppThemeContext';
+import { registerWithAuth0 } from '../../services/auth0Service';
 
 export default function RegisterScreen() {
   const navigation = useNavigation();
@@ -36,32 +35,11 @@ export default function RegisterScreen() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [profileImage, setProfileImage] = useState(null);
   const [consentChecked, setConsentChecked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const [isSuccessVisible, setIsSuccessVisible] = useState(false);
   const [successTitle, setSuccessTitle] = useState('');
-
-  /* ---------------- PICK IMAGE ---------------- */
-  const pickImage = async () => {
-    try {
-      const image = await ImagePicker.openPicker({
-        width: 300,
-        height: 300,
-        cropping: true,
-        compressImageQuality: 0.7,
-        mediaType: 'photo',
-      });
-
-      setProfileImage({
-        uri: `file://${image.path}`,
-        type: image.mime,
-        name: `profile_${Date.now()}.jpg`,
-      });
-    } catch (e) {
-    }
-  };
 
   /* ---------------- REGISTER ---------------- */
   const handleRegister = async () => {
@@ -91,28 +69,23 @@ export default function RegisterScreen() {
       setSubmitting(true);
       showLoader('Creating your account...');
 
-      const formData = new FormData();
-      formData.append('name', safeName);
-      formData.append('email', safeEmail);
-      formData.append('password', password);
-
-      if (profileImage) {
-        formData.append('profilePic', profileImage);
-      }
-
-      const res = await API.user.register(formData);
+      const auth0Res = await registerWithAuth0({
+        email: safeEmail,
+        password,
+        name: safeName,
+      });
 
       hideLoader();
       setSubmitting(false);
 
-      if (!res.success) {
+      if (!auth0Res) {
         analyticsEvents.registerFailed('api_error');
-        showAlert({ title: 'Registration Error', message: res.error || 'Registration failed' });
+        showAlert({ title: 'Registration Error', message: 'Could not create account.' });
         return;
       }
 
       setIsSuccessVisible(true);
-      setSuccessTitle(res?.data?.message || 'Account created successfully.');
+      setSuccessTitle('Account created successfully.');
       analyticsEvents.registerSuccess();
 
       setTimeout(() => {
@@ -126,7 +99,7 @@ export default function RegisterScreen() {
       setSubmitting(false);
       analyticsEvents.registerFailed('exception');
       recordError(err, { area: 'register' });
-      showAlert({ title: 'Error', message: 'Something went wrong. Please try again.' });
+      showAlert({ title: 'Registration Error', message: err?.message || 'Something went wrong. Please try again.' });
     }
   };
 
@@ -134,7 +107,6 @@ export default function RegisterScreen() {
     setName('');
     setEmail('');
     setPassword('');
-    setProfileImage(null);
     setConsentChecked(false);
   };
 
@@ -154,19 +126,6 @@ export default function RegisterScreen() {
         <Text style={styles.subtitle}>
           Create a new account to get started
         </Text>
-
-        {/* PROFILE IMAGE */}
-        <TouchableOpacity style={styles.avatar} onPress={pickImage}>
-          {profileImage ? (
-            <Image source={{ uri: profileImage.uri }} style={styles.avatarImg} />
-          ) : (
-            <Image
-              source={images.profile}
-              style={{ width: wp(110), height: hp(90) }}
-              resizeMode="contain"
-            />
-          )}
-        </TouchableOpacity>
 
         <AppInput
           placeholder="Enter your full name"
@@ -281,22 +240,6 @@ const createStyles = (colors) => StyleSheet.create({
     color: colors.grey71,
     marginBottom: hp(20),
     fontFamily: fonts.type.regular,
-  },
-
-  avatar: {
-    width: wp(110),
-    height: hp(110),
-    backgroundColor: colors.whiteFF,
-    alignSelf: 'center',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: hp(5),
-  },
-
-  avatarImg: {
-    width: wp(110),
-    height: hp(90),
-    borderRadius: 50,
   },
 
   primaryBtn: {

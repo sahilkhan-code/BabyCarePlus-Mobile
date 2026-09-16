@@ -1,7 +1,7 @@
-import React, { createContext, useState, useEffect } from 'react';
+import React, { createContext, useState, useEffect, useRef, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import EncryptedStorage from 'react-native-encrypted-storage';
-import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import { saveAuthCredentials, getAuthCredentials, clearAuthCredentials } from '../services/auth0Service';
 import API from '../api';
 import eventBus from '../utils/eventBus';
 import { syncFcmTokenToBackend } from '../services/firebaseMessagingService';
@@ -21,6 +21,8 @@ import {
   joinChildRoom,
   leaveChildRoom,
 } from '../services/realtimeSyncService';
+
+import { logoutAuth0 } from '../services/auth0Service';
 
 export let authToken = null;
 export const setAuthToken = (value) => {
@@ -50,6 +52,50 @@ export function AuthProvider({ children }) {
 
   const [loading, setLoading] = useState(true);
 
+  // Renewal lock: prevents multiple simultaneous credential renewal attempts.
+  const renewingToken = useRef(false);
+  const renewalResolve = useRef(null);
+
+  const getValidToken = useMemo(() => {
+    return async () => {
+      // If we already have a non-expired token in state, use it.
+      if (token) return token;
+
+      // If a renewal is already in progress, wait for it.
+      if (renewingToken.current && renewalResolve.current) {
+        try {
+          const resolved = await new Promise((resolve) => {
+            renewalResolve.current = resolve;
+          });
+          if (resolved) return resolved;
+        } catch {
+          // ignore and fall through
+        }
+      }
+
+      // Try to get valid credentials from the SDK (handles silent renewal).
+      try {
+        const creds = await getAuthCredentials({ minTtl: 60 });
+        if (creds && creds.accessToken) {
+          setToken(creds.accessToken);
+          // Persist to EncryptedStorage for backward-compatible access.
+          await EncryptedStorage.setItem('AUTH_TOKEN', creds.accessToken);
+          return creds.accessToken;
+        }
+      } catch (e) {
+        console.warn('getValidToken: could not obtain valid credentials', e);
+      }
+
+      // If we reached here and a renewal was started, reject it.
+      if (renewingToken.current && renewalResolve.current) {
+        renewalResolve.current = null;
+        renewingToken.current = false;
+      }
+
+      return null;
+    };
+  }, [token]);
+
   useEffect(() => {
     restoreSession();
   }, []);
@@ -73,20 +119,6 @@ export function AuthProvider({ children }) {
         connectRealtime(storedToken);
         syncFcmTokenToBackend();
         
-        // Background token refresh
-        API.user.refresh()
-          .then((res) => {
-            if (res?.success && res.data?.token) {
-              const newToken = res.data.token;
-              setAuthToken(newToken);
-              setToken(newToken);
-              EncryptedStorage.setItem('AUTH_TOKEN', newToken);
-            }
-          })
-          .catch(() => {
-            // Silently ignore background failures
-          });
-
         try {
           const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
           if (timeZone) {
@@ -146,16 +178,42 @@ export function AuthProvider({ children }) {
       return;
     }
 
-    setAuthToken(tokenValue);
+    if (!userData.sub) {
+      console.error('Login rejected: no Auth0 sub in userData', userData);
+      return;
+    }
 
-    setUser(userData);
+    setAuthToken(tokenValue);
     setToken(tokenValue);
+
+    // Sync the Auth0 avatar (e.g. Google picture from /userinfo) to the
+    // backend BEFORE fetching the profile, so getProfile returns the fresh
+    // avatar instead of a stale null. Never blocks login on failure.
+    if (typeof userData.picture === 'string' && userData.picture.trim()) {
+      try {
+        await API.user.syncAvatar(userData.picture.trim());
+      } catch (e) {
+        // Non-fatal: profile fetch below still proceeds.
+      }
+    }
+
+    let activeUser = userData;
+    try {
+      const profileRes = await API.user.getProfile();
+      if (profileRes?.success && profileRes.data?.user) {
+        activeUser = profileRes.data.user;
+      }
+    } catch (e) {
+      // Keep initial userData if profile fetch fails
+    }
+
+    setUser(activeUser);
     connectRealtime(tokenValue);
 
-    await AsyncStorage.setItem('AUTH_USER', JSON.stringify(userData));
+    await AsyncStorage.setItem('AUTH_USER', JSON.stringify(activeUser));
     await EncryptedStorage.setItem('AUTH_TOKEN', tokenValue);
-    setAnalyticsUser(String(userData.id));
-    setCrashUser(String(userData.id));
+    setAnalyticsUser(String(activeUser.id || ''));
+    setCrashUser(String(activeUser.id || ''));
 
     const storedChild = safeParse(await AsyncStorage.getItem('ACTIVE_CHILD'));
     const res = await API.children.list();
@@ -219,9 +277,10 @@ export function AuthProvider({ children }) {
     setCrashUser(null);
 
     try {
-      await GoogleSignin.signOut();
+      await logoutAuth0();
     } catch (err) {
     }
+
   };
 
   useEffect(() => {

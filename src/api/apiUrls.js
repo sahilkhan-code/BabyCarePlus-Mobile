@@ -1,9 +1,4 @@
 export const API_URL = {
-  // Auth
-  login: '/auth/login',
-  register: '/auth/register',
-  logout: '/auth/logout',
-
   // Children
   children: '/children',
 

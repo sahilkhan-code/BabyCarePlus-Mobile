@@ -20,9 +20,13 @@ export default function BottomTabs() {
   const { activeChild, user } = useContext(AuthContext)
   const { colors } = useAppTheme();
 
-  const imageUri = user?.profilePic?.startsWith('http')
-    ? user.profilePic
-    : `${BASE_URL}${user.profilePic}`;
+  const rawPic = user?.profilePic;
+  const imageUri =
+    typeof rawPic === 'string' && rawPic.trim()
+      ? rawPic.trim().startsWith('http')
+        ? rawPic.trim()
+        : `${BASE_URL}${rawPic.trim()}`
+      : null;
 
   let initialRoute = ''
   if (!activeChild) {
