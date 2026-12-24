@@ -32,12 +32,33 @@ export default function ResetPasswordScreen({ route, navigation }) {
             return;
         }
 
+        if (password.length < 6) {
+            showAlert({ title: 'Error', message: 'Password must be at least 6 characters' });
+            return;
+        }
+
+        if (password.length > 128) {
+            showAlert({ title: 'Error', message: 'Password must be 128 characters or fewer' });
+            return;
+        }
+
         try {
             setLoading(true);
-            showAlert({ title: 'Success', message: 'Password reset successfully' });
-            navigation.replace('Login');
+            const res = await API.user.resetPassword({ token, newPassword: password });
+            if (res?.success) {
+                showAlert({
+                    title: 'Success',
+                    message: res.data?.message || 'Password reset successfully',
+                });
+                navigation.replace('Login');
+            } else {
+                showAlert({
+                    title: 'Error',
+                    message: res?.error || 'Invalid or expired reset link',
+                });
+            }
         } catch (e) {
-            showAlert({ title: 'Error', message: 'Something went wrong' });
+            showAlert({ title: 'Error', message: e?.message || 'Something went wrong' });
         } finally {
             setLoading(false);
         }

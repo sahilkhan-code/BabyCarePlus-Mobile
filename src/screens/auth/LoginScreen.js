@@ -15,7 +15,7 @@ import AppButton from '../../components/Common/AppButton';
 import AppInput from '../../components/Common/AppInput';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import images from '../../utils/images';
-import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import fonts from '../../theme/fonts';
 import ForgotPasswordModal from '../../components/Common/ForgotPasswordComponent';
 import { useLoader } from '../../context/LoaderContext';
@@ -102,7 +102,7 @@ const LoginScreen = ({ navigation }) => {
     try {
       setGoogleSubmitting(true);
       showLoader('Signing in with Google...');
-      await GoogleSignin.hasPlayServices();
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
       try {
         await GoogleSignin.signOut();
       } catch (err) {
@@ -110,16 +110,33 @@ const LoginScreen = ({ navigation }) => {
       }
       const userInfo = await GoogleSignin.signIn();
 
-      const res = await API.user.googleLogin({
-        idToken: userInfo.data.idToken,
-      });
+      if (userInfo?.type === 'cancelled') {
+        hideLoader();
+        setGoogleSubmitting(false);
+        return;
+      }
+
+      let idToken = userInfo?.data?.idToken || userInfo?.idToken;
+      if (!idToken) {
+        const tokens = await GoogleSignin.getTokens();
+        idToken = tokens?.idToken;
+      }
+
+      if (!idToken) {
+        hideLoader();
+        setGoogleSubmitting(false);
+        showAlert({ title: 'Google Sign-In', message: 'Unable to retrieve Google security token. Please try again.' });
+        return;
+      }
+
+      const res = await API.user.googleLogin({ idToken });
 
       hideLoader();
       setGoogleSubmitting(false);
 
       if (!res?.success) {
         analyticsEvents.loginFailed('google_failed');
-        showAlert({ title: 'Google Login Error', message: res?.message || 'Google login failed' });
+        showAlert({ title: 'Google Login Error', message: res?.message || res?.error || 'Google login failed' });
         return;
       }
 
@@ -130,9 +147,22 @@ const LoginScreen = ({ navigation }) => {
     } catch (error) {
       hideLoader();
       setGoogleSubmitting(false);
+
+      if (error?.code === statusCodes?.SIGN_IN_CANCELLED) {
+        return;
+      }
+
       analyticsEvents.loginFailed('google_exception');
       recordError(error, { area: 'login_google' });
-      showAlert({ title: 'Error', message: 'Google sign-in failed' });
+
+      let userMsg = 'Google sign-in failed. Please try again.';
+      if (error?.code === statusCodes?.DEVELOPER_ERROR || String(error?.message || '').includes('10')) {
+        userMsg = 'Configuration error (Code 10). If you just added the SHA-1 in Firebase Console, Google servers can take 2-5 minutes to activate, or the app needs a rebuild.';
+      } else if (error?.code === statusCodes?.PLAY_SERVICES_NOT_AVAILABLE) {
+        userMsg = 'Google Play Services is not available or outdated on this device.';
+      }
+
+      showAlert({ title: 'Google Sign-In', message: userMsg });
     }
   };
 

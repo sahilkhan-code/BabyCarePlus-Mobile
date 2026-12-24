@@ -14,14 +14,6 @@
       },
       "oauth_client": [
         {
-          "client_id": "287704850791-pd0j4ft1hrjvkk2g6jl4iqbnca6mh5em.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.babycareplus",
-            "certificate_hash": "45f2e8d268c672fd5a0da37fba28ecc51c231ee3"
-          }
-        },
-        {
           "client_id": "287704850791-4h86l8b0nc8s87hottrkki4av0aqo3i2.apps.googleusercontent.com",
           "client_type": 3
         }

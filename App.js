@@ -230,16 +230,37 @@ function AppWithModals() {
   }, [token, isUnlocked, activeChild?.id]);
 
   useEffect(() => {
-    const handleUrl = async ({ url }) => {
-      const inviteToken = parseInviteTokenFromUrl(url);
+    const handleDeepLinkUrl = async (rawUrl) => {
+      if (!rawUrl) return;
+      if (String(rawUrl).includes('reset-password')) {
+        const resetToken = parseInviteTokenFromUrl(rawUrl);
+        if (resetToken) {
+          const navigateToReset = () => {
+            if (navigationRef.isReady()) {
+              navigationRef.navigate('Auth', {
+                screen: 'ResetPassword',
+                params: { token: resetToken },
+              });
+            } else {
+              setTimeout(navigateToReset, 300);
+            }
+          };
+          navigateToReset();
+        }
+        return;
+      }
+
+      const inviteToken = parseInviteTokenFromUrl(rawUrl);
       if (!inviteToken) return;
       await processInviteToken(inviteToken);
     };
 
-    Linking.getInitialURL().then(async (url) => {
-      const inviteToken = parseInviteTokenFromUrl(url);
-      if (!inviteToken) return;
-      await processInviteToken(inviteToken);
+    const handleUrl = ({ url }) => {
+      handleDeepLinkUrl(url);
+    };
+
+    Linking.getInitialURL().then((url) => {
+      handleDeepLinkUrl(url);
     });
 
     const sub = Linking.addEventListener('url', handleUrl);

@@ -202,6 +202,14 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
+    // Best-effort server-side logout (revokes FCM tokens).
+    // Must NOT block local sign-out if the network or server is unavailable.
+    try {
+      await API.user.logout();
+    } catch (err) {
+      // Intentionally swallowed — local logout must always succeed.
+    }
+
     setAuthToken(null);
 
     setUser(null);
