@@ -26,6 +26,11 @@ export function parseDateOfBirth(input) {
     const value = input.trim();
     if (!value) return null;
 
+    // A date of birth is a calendar date even when returned as UTC midnight.
+    if (/^\d{4}-\d{2}-\d{2}(T|$)/.test(value)) {
+      const date = moment(value.slice(0, 10), 'YYYY-MM-DD', true);
+      return date.isValid() ? date.toDate() : null;
+    }
     const strictParsed = moment(value, DOB_FORMATS, true);
     if (strictParsed.isValid()) {
       return strictParsed.toDate();

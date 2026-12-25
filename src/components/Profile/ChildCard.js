@@ -21,17 +21,17 @@ export default function ChildCard({
   const age = calculateAge(child.dateOfBirth);
   const [showCustomActions, setShowCustomActions] = useState(false);
 
-  const customActions = [
+  const customActions = canEdit ? [
     {
       label: 'Edit',
-      onPress: () => onEdit(child),
+      onPress: () => { setShowCustomActions(false); onEdit(child); },
     },
-  ];
+  ] : [];
 
   if (child.accessRole === 'OWNER') {
     customActions.push({
       label: 'Delete',
-      onPress: () => onDelete(child.id),
+      onPress: () => { setShowCustomActions(false); onDelete(child.id); },
       destructive: true,
     });
   }

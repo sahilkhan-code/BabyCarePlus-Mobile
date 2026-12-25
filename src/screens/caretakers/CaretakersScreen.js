@@ -12,6 +12,7 @@ import {
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useIsFocused } from '@react-navigation/native';
 import { AuthContext } from '../../context/AuthContext';
+import eventBus from '../../utils/eventBus';
 import API from '../../api';
 import AppInput from '../../components/Common/AppInput';
 import { showAlert } from '../../context/AlertContext';
@@ -166,7 +167,7 @@ const overlayStyles = StyleSheet.create({
 
 export default function CaretakersScreen() {
     const { colors } = useAppTheme();
-    const { user } = React.useContext(AuthContext);
+    const { user, activeChild, switchChild } = React.useContext(AuthContext);
     const isFocused = useIsFocused();
 
     const [children, setChildren] = useState([]);
@@ -178,20 +179,26 @@ export default function CaretakersScreen() {
     const [acceptToken, setAcceptToken] = useState('');
     const [accepting, setAccepting] = useState(false);
 
-    const fetchChildren = useCallback(async () => {
+    const fetchChildren = useCallback(async (joinedId) => {
         setLoading(true);
         try {
             const res = await API.children.list();
             if (res.success) {
                 const rows = Array.isArray(res.data) ? res.data : [];
                 setChildren(rows);
+                if (typeof joinedId === 'number') {
+                    eventBus.emit('CHILDREN_UPDATED', { children: rows });
+                    if (!activeChild) await switchChild(rows.find(row => row.id === joinedId) || null);
+                }
+            } else {
+                showAlert({ title: 'Error', message: res.error || 'Failed to load children' });
             }
         } catch {
             showAlert({ title: 'Error', message: 'Failed to load children' });
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [activeChild, switchChild]);
 
     useEffect(() => {
         if (isFocused) fetchChildren();
@@ -203,9 +210,11 @@ export default function CaretakersScreen() {
             if (res.success) {
                 const rows = Array.isArray(res?.data?.data) ? res.data.data : [];
                 setMembersMap((prev) => ({ ...prev, [childId]: rows }));
+            } else {
+                showAlert({ title: 'Members unavailable', message: res.error || 'Try again.' });
             }
         } catch {
-            // silent
+            showAlert({ title: 'Members unavailable', message: 'Try again.' });
         }
     }, []);
 
@@ -214,7 +223,7 @@ export default function CaretakersScreen() {
             setExpandedChild(null);
         } else {
             setExpandedChild(childId);
-            if (!membersMap[childId]) loadMembers(childId);
+            loadMembers(childId);
         }
     };
 
@@ -235,7 +244,7 @@ export default function CaretakersScreen() {
         if (res.success) {
             setAcceptToken('');
             showAlert({ title: 'Joined', message: 'Invite accepted successfully.' });
-            await fetchChildren();
+            await fetchChildren(res?.data?.data?.childId);
             if (res?.data?.data?.childId) {
                 await loadMembers(res.data.data.childId);
             }

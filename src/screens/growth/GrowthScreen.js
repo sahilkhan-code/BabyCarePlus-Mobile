@@ -81,7 +81,6 @@ export default function GrowthScreen() {
   const weightUnitLabel = useAltUnits ? 'lb' : 'kg';
 
   const ageText = calculateAgeText(activeChild?.dateOfBirth);
-  const ageInMonths = calculateAgeInMonths(activeChild?.dateOfBirth);
   const canEditCurrentChild = canEditChildData(activeChild);
 
   const fetchGrowth = useCallback(async () => {
@@ -90,6 +89,7 @@ export default function GrowthScreen() {
     try {
       const res = await API.growth.get(activeChild.id);
       if (res.success) setRecords(res.data || []);
+      else showAlert({ title: 'Could not load growth', message: res.error || 'Please retry.' });
     } finally {
       setLoading(false);
     }
@@ -130,6 +130,18 @@ export default function GrowthScreen() {
   const displayWeight = v =>
     useAltUnits ? (v / 0.453592).toFixed(2) : v;
 
+  const closeForm = () => {
+    setHeight('');
+    setWeight('');
+    setHeadCircumference('');
+    setArmCircumference('');
+    setInputHeightUnit('cm');
+    setInputWeightUnit('kg');
+    setSelectedRecord(null);
+    setModalVisible(false);
+    setSelectedDate(null);
+  };
+
   const onSave = async () => {
     if (!height || !weight) {
       showAlert({
@@ -150,31 +162,29 @@ export default function GrowthScreen() {
         : moment().format('YYYY-MM-DD'),
     };
 
-    console.log('payloadddd', payload)
-
-    if (selectedRecord) {
-      await API.growth.update(selectedRecord.id, payload);
-    } else {
-      await API.growth.add({
-        childId: activeChild.id,
-        ...payload,
-      });
+    if ([payload.height, payload.weight, payload.headCircumference, payload.armCircumference]
+      .some(value => value !== null && (!Number.isFinite(value) || value <= 0))) {
+      showAlert({ title: 'Invalid measurement', message: 'Use positive numbers for all entered measurements.' });
+      return;
+    }
+    const res = selectedRecord
+      ? await API.growth.update(selectedRecord.id, payload)
+      : await API.growth.add({ childId: activeChild.id, ...payload });
+    if (!res.success) {
+      showAlert({ title: 'Could not save measurement', message: res.error });
+      return;
     }
 
-    setHeight('');
-    setWeight('');
-    setHeadCircumference('');
-    setArmCircumference('');
-    setInputHeightUnit('cm');
-    setInputWeightUnit('kg');
-    setSelectedRecord(null);
-    setModalVisible(false);
-    setSelectedDate(null);
+    closeForm();
     fetchGrowth();
   };
 
   const onDelete = async () => {
-    await API.growth.delete(selectedRecord.id);
+    const res = await API.growth.delete(selectedRecord.id);
+    if (!res.success) {
+      showAlert({ title: 'Could not delete measurement', message: res.error });
+      return;
+    }
     setActionsVisible(false);
     setSelectedRecord(null);
     fetchGrowth();
@@ -242,7 +252,7 @@ export default function GrowthScreen() {
             <Text style={styles.assistantTitle}>Growth Assistant</Text>
           </View>
           <Text style={styles.assistantText}>
-            {getOverallSummary(sortedRecords, activeChild)}
+            {getOverallSummary(sortedRecords)}
           </Text>
         </View>
 
@@ -273,7 +283,7 @@ export default function GrowthScreen() {
               style={styles.card}
             >
               <Text style={styles.cardDate}>
-                {moment(record.recordedAt).format('DD MMM YYYY')}
+                {moment.utc(record.recordedAt).format('DD MMM YYYY')}
               </Text>
 
               <View style={styles.metricRow}>
@@ -334,13 +344,13 @@ export default function GrowthScreen() {
                     { label: 'Height', value: record.height, statusFunc: getHeightStatus },
                     { label: 'Head', value: record.headCircumference, statusFunc: getHeadStatus },
                   ].map((m, idx) => {
+                    if (m.value == null) return null;
                     const status = m.statusFunc({
-                      ageInMonths,
+                      ageInMonths: calculateAgeInMonths(activeChild.dateOfBirth, record.recordedAt),
                       gender: activeChild.gender,
                       value: m.value,
                     });
-                    const insight = getGrowthInsight(m.label, status, activeChild);
-                    if (!insight) return null;
+                    const insight = getGrowthInsight(m.label, status);
 
                     return (
                       <View
@@ -373,7 +383,7 @@ export default function GrowthScreen() {
         {loading && records.length > 0 && <ActivityIndicator style={styles.loader} />}
 
         {/* MODAL */}
-        <Modal visible={canEditCurrentChild && modalVisible} transparent animationType="fade">
+        <Modal visible={canEditCurrentChild && modalVisible} onRequestClose={closeForm} transparent animationType="fade">
           <View style={styles.modalBackdrop}>
             <View style={styles.modalCard}>
               <Text style={styles.modalTitle}>
@@ -445,7 +455,7 @@ export default function GrowthScreen() {
               />
 
               <View style={styles.modalFooter}>
-                <TouchableOpacity style={styles.cancelBtn} onPress={() => setModalVisible(false)}>
+                <TouchableOpacity style={styles.cancelBtn} onPress={closeForm}>
                   <Text style={styles.cancelText}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.saveBtn} onPress={onSave}>
@@ -474,7 +484,7 @@ export default function GrowthScreen() {
                 );
                 setSelectedDate(
                   selectedRecord?.recordedAt
-                    ? moment(selectedRecord.recordedAt).format('YYYY-MM-DD')
+                    ? moment.utc(selectedRecord.recordedAt).format('YYYY-MM-DD')
                     : null
                 );
                 setModalVisible(true);

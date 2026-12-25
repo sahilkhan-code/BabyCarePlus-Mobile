@@ -18,10 +18,13 @@ import { hp, wp } from './HeightWidthRation';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { AuthContext } from '../../context/AuthContext';
 import API from '../../api';
+import { canEditChildData } from '../../utils/childPermissions';
+import { showAlert } from '../../context/AlertContext';
 import moment from 'moment';
 
 export default function CaregiverChatSheet({ visible, onClose }) {
     const { activeChild, user } = useContext(AuthContext);
+    const canSend = canEditChildData(activeChild);
     const [messages, setMessages] = useState([]);
     const [text, setText] = useState('');
     const [sending, setSending] = useState(false);
@@ -33,11 +36,13 @@ export default function CaregiverChatSheet({ visible, onClose }) {
         return [];
     }, []);
 
+    const request = useRef(0);
     const fetchMessages = useCallback(async () => {
+        const id = ++request.current;
         if (!activeChild?.id) return;
         try {
             const res = await API.children.getMessages(activeChild.id);
-            if (res?.success) {
+            if (res?.success && id === request.current) {
                 setMessages(normalizeMessages(res.data));
             }
         } catch (e) {
@@ -50,30 +55,34 @@ export default function CaregiverChatSheet({ visible, onClose }) {
 
         fetchMessages();
 
-        // Setup polling every 5 seconds while the sheet is visible
-        const interval = setInterval(fetchMessages, 5000);
-        return () => clearInterval(interval);
+        // Leave room for writes and other screens within the shared API limit.
+        const interval = setInterval(fetchMessages, 15000);
+        return () => { request.current += 1; clearInterval(interval); };
     }, [visible, activeChild?.id, fetchMessages]);
 
+    useEffect(() => {
+        setText('');
+        setMessages([]);
+    }, [activeChild?.id]);
+
     const handleSend = async () => {
-        if (!text.trim() || !activeChild?.id || sending) return;
+        if (!canSend || !text.trim() || !activeChild?.id || sending) return;
         try {
             setSending(true);
             const msgText = text.trim();
-            setText('');
             const res = await API.children.sendMessage(activeChild.id, msgText);
             if (res?.success) {
+                request.current += 1;
+                setText(current => current.trim() === msgText ? '' : current);
                 const createdMessage = res?.data?.data || res?.data || null;
                 if (createdMessage && typeof createdMessage === 'object' && !Array.isArray(createdMessage)) {
-                    setMessages(prev => [...(Array.isArray(prev) ? prev : []), createdMessage]);
+                    setMessages(prev => prev.some(row => row.id === createdMessage.id) ? prev : [...prev, createdMessage].slice(-100));
                 }
-                // Scroll to end
-                setTimeout(() => {
-                    flatListRef.current?.scrollToEnd({ animated: true });
-                }, 100);
+            } else {
+                showAlert({ title: 'Message not sent', message: res?.error || 'Please try again.' });
             }
-        } catch (e) {
-            console.error('Failed to send message', e);
+        } catch {
+            showAlert({ title: 'Message not sent', message: 'Please try again.' });
         } finally {
             setSending(false);
         }
@@ -96,6 +105,7 @@ export default function CaregiverChatSheet({ visible, onClose }) {
 
                 {/* MESSAGES LIST */}
                 <FlatList
+                    keyboardShouldPersistTaps="handled"
                     ref={flatListRef}
                     data={messages}
                     keyExtractor={(item) => item.id.toString()}
@@ -138,11 +148,12 @@ export default function CaregiverChatSheet({ visible, onClose }) {
                 />
 
                 {/* INPUT BAR */}
-                <View style={styles.inputBar}>
+                {canSend ? <View style={styles.inputBar}>
                     <TextInput
                         style={styles.input}
                         placeholder="Type a message..."
                         placeholderTextColor={colors.grey6A}
+                        editable={!sending}
                         value={text}
                         onChangeText={setText}
                         multiline
@@ -158,7 +169,7 @@ export default function CaregiverChatSheet({ visible, onClose }) {
                             <Icon name="send" size={20} color={colors.whiteFF} />
                         )}
                     </TouchableOpacity>
-                </View>
+                </View> : <Text style={styles.subtitle}>View only. Editors can send messages.</Text>}
             </KeyboardAvoidingView>
         </SwipeableSheet>
     );

@@ -92,6 +92,9 @@ export default function SetPinScreen() {
 
       setLockReady(true);
       setIsUnlocked(true);
+    } catch {
+      setPin('');
+      showAlert({ title: 'Could not finish PIN setup', message: 'Please retry.' });
     } finally {
       setLoading(false);
     }

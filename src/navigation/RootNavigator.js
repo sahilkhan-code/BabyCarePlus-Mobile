@@ -18,6 +18,7 @@ const Stack = createNativeStackNavigator();
 export default function RootNavigator() {
   const {
     token,
+    activeChild,
     loading,
     appLockEnabled,
     lockReady,
@@ -53,8 +54,8 @@ export default function RootNavigator() {
       {token && (!appLockEnabled || isUnlocked) && (
         <>
           <Stack.Screen name="App" component={AppDrawer} />
-          <Stack.Screen name="GiveDose" component={GiveDoseScreen} />
-          <Stack.Screen name="MedicineHistory" component={MedicineHistoryScreen} />
+          <Stack.Screen name="GiveDose" getId={({ params }) => params?.doseId ? String(params.doseId) : undefined} component={GiveDoseScreen} />
+          <Stack.Screen name="MedicineHistory" navigationKey={String(activeChild?.id)} component={MedicineHistoryScreen} />
         </>
       )}
 

@@ -1,6 +1,7 @@
 package com.babycareplus.sleep
 
 import android.app.*
+import com.babycareplus.ElapsedTimer
 import android.content.Intent
 import android.os.*
 import androidx.core.app.NotificationCompat
@@ -13,15 +14,16 @@ class SleepService : Service() {
     private val channelId = "sleep_channel"
     private val notifId = 3333
 
-    private var seconds = 0
-    private var paused = false
+    private lateinit var timer: ElapsedTimer
+    private val seconds get() = timer.seconds()
+    private val paused get() = isPaused
     private var job: Job? = null
 
     companion object {
         var sessionId: Int = 0
-        var runningSeconds: Int = 0
-        var isRunning: Boolean = false
-        var isPaused: Boolean = false
+        val runningSeconds: Int get() = if (isRunning) SleepServiceHolder.service?.seconds ?: 0 else 0
+        @Volatile var isRunning: Boolean = false
+        @Volatile var isPaused: Boolean = false
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -34,6 +36,10 @@ class SleepService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val sId = intent?.getIntExtra("sessionId", 0) ?: 0
+        if (sId == 0 && job == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (sId != 0) {
             sessionId = sId
         }
@@ -45,6 +51,9 @@ class SleepService : Service() {
     }
 
     private fun startTimer() {
+        timer = ElapsedTimer(SystemClock::elapsedRealtime)
+        isPaused = false
+        isRunning = true
         startForeground(notifId, buildNotification("00:00:00"))
 
         job = CoroutineScope(Dispatchers.Default).launch {
@@ -52,20 +61,16 @@ class SleepService : Service() {
                 delay(1000)
                 if (paused) continue
 
-                seconds++
-                runningSeconds = seconds
-                isRunning = true
-                isPaused = false
-
                 updateNotification()
             }
         }
     }
 
     private fun format(): String {
-        val h = seconds / 3600
-        val m = (seconds % 3600) / 60
-        val s = seconds % 60
+        val elapsed = seconds
+        val h = elapsed / 3600
+        val m = (elapsed % 3600) / 60
+        val s = elapsed % 60
         return String.format("%02d:%02d:%02d", h, m, s)
     }
 
@@ -117,13 +122,15 @@ class SleepService : Service() {
     }
 
     fun pauseTimer() {
-        paused = true
+        if (!isRunning) return
+        timer.pause()
         isPaused = true
         updateNotification()
     }
 
     fun resumeTimer() {
-        paused = false
+        if (!isRunning) return
+        timer.resume()
         isPaused = false
         updateNotification()
     }
@@ -132,6 +139,8 @@ class SleepService : Service() {
         job?.cancel()
         SleepServiceHolder.service = null
         isRunning = false
+        isPaused = false
+        sessionId = 0
         super.onDestroy()
     }
 }

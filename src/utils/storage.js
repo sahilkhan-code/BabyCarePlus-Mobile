@@ -1,31 +1,31 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import EncryptedStorage from 'react-native-encrypted-storage';
 
-const TOKEN_KEY = 'AUTH_TOKEN';
-const USER_KEY = 'AUTH_USER';
+const SESSION_KEY = 'AUTH_SESSION';
+let session = null;
 
-export const saveAuth = async (token, user) => {
-  await Promise.all([
-    EncryptedStorage.setItem(TOKEN_KEY, token),
-    AsyncStorage.setItem(USER_KEY, JSON.stringify(user)),
-  ]);
+export const getAuth = () => session;
+export const getPushToken = () => EncryptedStorage.getItem('PUSH_TOKEN');
+
+export const restoreAuth = async () => {
+  const raw = await EncryptedStorage.getItem(SESSION_KEY);
+  const stored = raw && JSON.parse(raw);
+  if (stored?.user?.id && stored.token && stored.refreshToken) session = stored;
+  return session;
 };
 
-export const getAuth = async () => {
-  const [token, user] = await Promise.all([
-    EncryptedStorage.getItem(TOKEN_KEY),
-    AsyncStorage.getItem(USER_KEY),
-  ]);
-
-  return {
-    token,
-    user: user ? JSON.parse(user) : null,
-  };
+export const saveAuth = async (user, token, refreshToken) => {
+  if (!user?.id || !token || !refreshToken) throw new Error('Incomplete session');
+  const next = { user, token, refreshToken };
+  session = next;
+  try {
+    await EncryptedStorage.setItem(SESSION_KEY, JSON.stringify(next));
+  } catch (error) {
+    if (session === next) session = null;
+    throw error;
+  }
 };
 
 export const clearAuth = async () => {
-  await Promise.all([
-    EncryptedStorage.removeItem(TOKEN_KEY),
-    AsyncStorage.removeItem(USER_KEY),
-  ]);
+  session = null;
+  await EncryptedStorage.clear();
 };

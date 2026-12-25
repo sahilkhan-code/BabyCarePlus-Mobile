@@ -10,7 +10,10 @@ import {
   RefreshControl,
 } from 'react-native';
 
+import { localAlertsEnabled } from '../../services/localAlerts';
+import { deleteRecords } from '../../utils/deleteRecords';
 import API from '../../api';
+import eventBus from '../../utils/eventBus';
 import AppInput from '../../components/Common/AppInput';
 import AppDateTimePicker from '../../components/Common/AppDateTimePicker';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
@@ -22,25 +25,13 @@ import DraggableFab from '../../components/DraggableFab';
 import CardSkeleton from '../../components/Common/CardSkeleton';
 import moment from 'moment';
 import {
+  futureReminderTime,
   cancelReminderNotification,
   requestReminderPermission,
   scheduleReminderNotification,
   syncReminderNotifications,
 } from '../../services/reminderNotificationService';
 
-
-/* ---------------- NOTIFICATION HELPERS ---------------- */
-
-function normalizeFutureDate(dateString) {
-  const selected = new Date(dateString);
-  const now = new Date();
-
-  if (selected.getTime() <= now.getTime() + 60 * 1000) {
-    now.setMinutes(now.getMinutes() + 5);
-    return now.toISOString();
-  }
-  return selected.toISOString();
-}
 
 /* ---------------- SCREEN ---------------- */
 
@@ -81,9 +72,29 @@ const RemindersScreen = () => {
 
   useEffect(() => {
     fetchReminders();
+    eventBus.on('OFFLINE_SYNCED', fetchReminders);
+    return () => eventBus.off('OFFLINE_SYNCED', fetchReminders);
   }, [fetchReminders]);
 
   /* ---------------- SAVE ---------------- */
+
+  const applySavedReminder = async saved => {
+    setReminders(previous => [...previous.filter(row => row.id !== saved.id), saved]
+      .sort((a, b) => new Date(a.remindAt) - new Date(b.remindAt)));
+    try {
+      await cancelReminderNotification(saved.id);
+      if (saved.isDone || new Date(saved.remindAt).getTime() <= Date.now()) return;
+      if (!localAlertsEnabled()) {
+        showAlert({ title: 'Reminder saved', message: 'Check notification settings to enable local alerts.' });
+      } else if (await requestReminderPermission()) {
+        await scheduleReminderNotification(saved);
+      } else {
+        showAlert({ title: 'Reminder saved', message: 'Enable notifications to receive reminders.' });
+      }
+    } catch {
+      showAlert({ title: 'Reminder saved', message: 'The alarm could not be updated. Check notification settings and refresh.' });
+    }
+  };
 
   const onSave = async () => {
     if (!title.trim() || !remindAt) {
@@ -92,29 +103,27 @@ const RemindersScreen = () => {
     }
 
     try {
-      const safeRemindAt = normalizeFutureDate(remindAt);
+      const safeRemindAt = futureReminderTime(remindAt);
+      if (!safeRemindAt) {
+        showAlert({ title: 'Check reminder time', message: 'Choose a valid time in the future.' });
+        return;
+      }
       const payload = { title, description, remindAt: safeRemindAt };
 
       let res;
       if (editingId) {
-        await cancelReminderNotification(editingId);
         res = await API.reminders.update(editingId, payload);
       } else {
         res = await API.reminders.add(payload);
       }
 
-      if (res.success) {
-        const hasPermission = await requestReminderPermission();
-        if (hasPermission) {
-          await scheduleReminderNotification(res.data);
-        } else {
-          showAlert({
-            title: 'Permission required',
-            message: 'Please enable notifications to receive reminders.'
-          });
-        }
+      if (res.queued) {
         resetModal();
-        fetchReminders();
+        return;
+      }
+      if (res.success) {
+        resetModal();
+        await applySavedReminder(res.data);
       } else {
         showAlert({ title: 'Error', message: res.error || 'Failed to save reminder' });
       }
@@ -132,11 +141,7 @@ const RemindersScreen = () => {
       isConfirmation: true,
       confirmText: 'Delete',
       cancelText: 'Cancel',
-      onConfirm: async () => {
-        await cancelReminderNotification(id);
-        await API.reminders.delete(id);
-        fetchReminders();
-      },
+      onConfirm: () => removeRows([id]),
     });
   };
 
@@ -156,6 +161,21 @@ const RemindersScreen = () => {
     setSelectedIds([]);
   };
 
+  const removeRows = async ids => {
+    const { removed, failed } = await deleteRecords(ids, API.reminders.delete);
+    setReminders(rows => rows.filter(row => !removed.includes(row.id)));
+    const cancelled = await Promise.allSettled(removed.map(cancelReminderNotification));
+    if (cancelled.some(r => r.status === 'rejected')) {
+      showAlert({ title: 'Check notifications', message: 'A deleted reminder may still have an alarm on this device.' });
+    }
+    if (failed.length) {
+      if (selectionMode) setSelectedIds(failed);
+      showAlert({ title: 'Delete failed', message: failed.length + ' record(s) could not be removed. Please retry.' });
+    } else {
+      cancelSelection();
+    }
+  };
+
   const deleteSelectedReminders = () => {
     if (!selectedIds.length) return;
 
@@ -165,41 +185,17 @@ const RemindersScreen = () => {
       isConfirmation: true,
       confirmText: 'Delete',
       cancelText: 'Cancel',
-      onConfirm: async () => {
-        await Promise.all(
-          selectedIds.map(async (id) => {
-            await cancelReminderNotification(id);
-            await API.reminders.delete(id);
-          })
-        );
-        cancelSelection();
-        fetchReminders();
-      },
+      onConfirm: () => removeRows(selectedIds),
     });
   };
 
   /* ---------------- TOGGLE DONE ---------------- */
 
-  const toggleDone = async (id, isDone) => {
+  const toggleDone = async id => {
     try {
-      if (!isDone) {
-        await cancelReminderNotification(id);
-      }
       const res = await API.reminders.toggleDone(id);
       if (res.success) {
-        if (res.data?.isDone === false) {
-          const hasPermission = await requestReminderPermission();
-          const isFuture = new Date(res.data.remindAt).getTime() > Date.now();
-          if (hasPermission && isFuture) {
-            await scheduleReminderNotification(res.data);
-          } else if (!hasPermission) {
-            showAlert({
-              title: 'Permission required',
-              message: 'Please enable notifications to receive reminders.'
-            });
-          }
-        }
-        fetchReminders();
+        await applySavedReminder(res.data);
       } else {
         showAlert({ title: 'Error', message: res.error || 'Failed to toggle status' });
       }
@@ -318,7 +314,7 @@ const RemindersScreen = () => {
             ) : null}
 
             <TouchableOpacity
-              onPress={() => toggleDone(item.id, item.isDone)}
+              onPress={() => toggleDone(item.id)}
               style={styles.markDoneBtn}
             >
               <Text
@@ -336,7 +332,7 @@ const RemindersScreen = () => {
 
       {loading && reminders.length > 0 && <ActivityIndicator />}
 
-      <Modal visible={modalVisible} transparent animationType="fade">
+      <Modal visible={modalVisible} onRequestClose={resetModal} transparent animationType="fade">
         <View style={modalStyles.overlay}>
           <View style={modalStyles.modal}>
             <Text style={modalStyles.title}>

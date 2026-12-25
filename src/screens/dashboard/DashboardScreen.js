@@ -106,13 +106,8 @@ const formatSleepDuration = (sleepMin) => {
 const getDueLabel = (date) => {
     if (!date) return null;
 
-    const dueDate = new Date(date);
-    const today = new Date();
-    dueDate.setHours(0, 0, 0, 0);
-    today.setHours(0, 0, 0, 0);
-
-    const dayMs = 1000 * 60 * 60 * 24;
-    const diffDays = Math.floor((dueDate - today) / dayMs);
+    const dueDate = moment(date.slice(0, 10), 'YYYY-MM-DD');
+    const diffDays = dueDate.diff(moment().startOf('day'), 'days');
 
     if (diffDays < 0) return 'Overdue';
     if (diffDays === 0) return 'Due today';
@@ -294,7 +289,7 @@ export default function DashboardScreen() {
                 line1: growth ? `${growth.weight} kg` : '--',
 
                 line2: growth?.recordedAt
-                    ? moment(growth.recordedAt).fromNow()
+                    ? moment.utc(growth.recordedAt).format('D MMM YYYY')
                     : 'No record',
 
                 onPress: () => navigation.navigate('Growth'),
@@ -305,6 +300,7 @@ export default function DashboardScreen() {
         dashboard?.today,
         dashboard?.lastGrowth,
         canEditCurrentChild,
+        navigation,
     ]);
 
 
@@ -325,7 +321,11 @@ export default function DashboardScreen() {
         };
 
         eventBus.on('CHILD_SYNC', onChildSync);
-        return () => eventBus.off('CHILD_SYNC', onChildSync);
+        eventBus.on('OFFLINE_SYNCED', refetch);
+        return () => {
+          eventBus.off('CHILD_SYNC', onChildSync);
+          eventBus.off('OFFLINE_SYNCED', refetch);
+        };
     }, [activeChild?.id, refetch]);
 
     if (dashboard.loading) {
@@ -356,6 +356,7 @@ export default function DashboardScreen() {
 
     return (
         <ScrollView
+            keyboardShouldPersistTaps="handled"
             style={styles.container}
             contentContainerStyle={styles.contentContainer}
             showsVerticalScrollIndicator={false}

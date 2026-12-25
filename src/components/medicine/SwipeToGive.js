@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text, View, Vibration } from 'react-native';
 import { PanGestureHandler, State } from 'react-native-gesture-handler';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -8,6 +8,7 @@ import fonts from '../../theme/fonts';
 import { hp, wp } from '../Common/HeightWidthRation';
 
 export default function SwipeToGive({ onComplete, disabled }) {
+  const pending = useRef(false);
   const [done, setDone] = useState(false);
   const translateX = useRef(new Animated.Value(0)).current;
   const [trackW, setTrackW] = useState(0);
@@ -30,11 +31,18 @@ export default function SwipeToGive({ onComplete, disabled }) {
   };
 
   const complete = async () => {
-    Animated.timing(translateX, { toValue: maxX, duration: 120, useNativeDriver: true }).start(async () => {
-      Vibration.vibrate(20);
-      setDone(true);
-      if (onComplete) await onComplete();
-    });
+    if (pending.current) return;
+    pending.current = true;
+    try {
+      if (await onComplete()) {
+        Vibration.vibrate(20);
+        setDone(true);
+      } else {
+        reset();
+      }
+    } finally {
+      pending.current = false;
+    }
   };
 
   const onGestureEvent = Animated.event([{ nativeEvent: { translationX: translateX } }], {
@@ -46,7 +54,9 @@ export default function SwipeToGive({ onComplete, disabled }) {
   });
 
   const onStateChange = ({ nativeEvent }) => {
-    if (done || disabled || nativeEvent.state !== State.END) return;
+    if (done || disabled || !maxX || pending.current) return;
+    if (nativeEvent.state === State.CANCELLED || nativeEvent.state === State.FAILED) return reset();
+    if (nativeEvent.state !== State.END) return;
     if (nativeEvent.translationX >= maxX * 0.85) {
       complete();
       return;

@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useMemo, useRef, useState } from 'react';
 import {
   PanResponder,
   ScrollView,
@@ -15,7 +15,10 @@ import moment from 'moment';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
 import resolveMediaUri from '../utils/resolveMediaUri';
+import { showAlert } from '../context/AlertContext';
 import { AuthContext } from '../context/AuthContext';
+import { canEditChildData } from '../utils/childPermissions';
+import { buildDoseQueue } from '../utils/medicineTimeUtils';
 import useTodayDoses from '../hooks/useTodayDoses';
 import SwipeToGive from '../components/medicine/SwipeToGive';
 import CustomHeader from '../components/Common/CustomHeader';
@@ -52,33 +55,20 @@ function QuickAction({ title, sub, icon, bg, iconColor, onPress }) {
 export default function GiveDoseScreen({ navigation, route }) {
   const { user, activeChild } = useContext(AuthContext);
   const { doseId, childId, medicineId: routeMedicineId } = route.params || {};
-  const { medicines, refetch } = useTodayDoses(childId || activeChild?.id);
-  const [noteOpen, setNoteOpen] = useState(false);
-  const [quickNote, setQuickNote] = useState('');
+  const matchesChild = !!activeChild?.id && (!childId || String(childId) === String(activeChild.id));
+  const canEdit = matchesChild && canEditChildData(activeChild);
+  const { medicines, refetch } = useTodayDoses(matchesChild ? activeChild.id : null);
+  const [draft, setDraft] = useState(null);
+  const saving = useRef(false);
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const indexReadyRef = useRef(false);
-  const activeMedicineIdRef = useRef('');
+  const [selectedMedicineId, setSelectedMedicineId] = useState(null);
 
-  const medicineQueue = useMemo(() => {
-    return (Array.isArray(medicines) ? medicines : [])
-      .map((med) => {
-        const sorted = [...(med.doses || [])].sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
-        const pendingDose = sorted.find((d) => d.status === 'UPCOMING' || d.status === 'MISSED') || null;
-        const fallbackDose = sorted[0] || null;
-        return {
-          medicine: med,
-          targetDose: pendingDose,
-          fallbackDose,
-        };
-      })
-      .filter((item) => item.fallbackDose);
-  }, [medicines]);
+  const medicineQueue = useMemo(() => buildDoseQueue(medicines, doseId), [medicines, doseId]);
 
   const initialIndex = useMemo(() => {
     if (!medicineQueue.length) return 0;
 
-    if (routeMedicineId) {
+    if (routeMedicineId && !doseId) {
       const idx = medicineQueue.findIndex((item) => String(item.medicine.id) === String(routeMedicineId));
       if (idx >= 0) return idx;
     }
@@ -94,47 +84,15 @@ export default function GiveDoseScreen({ navigation, route }) {
     return firstPending >= 0 ? firstPending : 0;
   }, [medicineQueue, routeMedicineId, doseId]);
 
+  const selectedIndex = medicineQueue.findIndex(item => item.medicine.id === selectedMedicineId);
+  const activeIndex = selectedIndex >= 0 ? selectedIndex : initialIndex;
   const activeEntry = medicineQueue[activeIndex] || null;
   const activeMedicine = activeEntry?.medicine || null;
   const target = activeEntry?.targetDose || activeEntry?.fallbackDose || null;
+  const noteOpen = !!draft && draft.id === target?.id;
   const actionable = target && (target.status === 'UPCOMING' || target.status === 'MISSED');
   const prevMedicineName = activeIndex > 0 ? medicineQueue[activeIndex - 1]?.medicine?.name : '';
   const nextMedicineName = activeIndex < medicineQueue.length - 1 ? medicineQueue[activeIndex + 1]?.medicine?.name : '';
-
-  useEffect(() => {
-    if (activeMedicine?.id) {
-      activeMedicineIdRef.current = String(activeMedicine.id);
-    }
-  }, [activeMedicine?.id]);
-
-  useEffect(() => {
-    if (!medicineQueue.length) {
-      setActiveIndex(0);
-      indexReadyRef.current = false;
-      activeMedicineIdRef.current = '';
-      return;
-    }
-
-    if (!indexReadyRef.current) {
-      setActiveIndex(initialIndex);
-      indexReadyRef.current = true;
-      return;
-    }
-
-    if (activeMedicineIdRef.current) {
-      const pinnedIndex = medicineQueue.findIndex(
-        (item) => String(item?.medicine?.id) === activeMedicineIdRef.current
-      );
-      if (pinnedIndex >= 0 && pinnedIndex !== activeIndex) {
-        setActiveIndex(pinnedIndex);
-        return;
-      }
-    }
-
-    if (activeIndex > medicineQueue.length - 1) {
-      setActiveIndex(medicineQueue.length - 1);
-    }
-  }, [medicineQueue, initialIndex, activeIndex]);
 
   const timelineRows = useMemo(() => {
     const rows = (activeMedicine?.doses || []).map((d) => ({
@@ -154,17 +112,9 @@ export default function GiveDoseScreen({ navigation, route }) {
   }, [timelineRows]);
 
   const moveMedicine = useCallback((dir) => {
-    if (!medicineQueue.length) return;
-    setActiveIndex((curr) => {
-      const next = curr + dir;
-      if (next < 0 || next >= medicineQueue.length) return curr;
-      const nextMedicineId = medicineQueue[next]?.medicine?.id;
-      if (nextMedicineId) {
-        activeMedicineIdRef.current = String(nextMedicineId);
-      }
-      return next;
-    });
-  }, [medicineQueue]);
+    const next = medicineQueue[activeIndex + dir];
+    if (next) setSelectedMedicineId(next.medicine.id);
+  }, [activeIndex, medicineQueue]);
 
   const cardPanResponder = useMemo(
     () =>
@@ -184,30 +134,33 @@ export default function GiveDoseScreen({ navigation, route }) {
     [moveMedicine]
   );
 
-  const onSwipeComplete = async () => {
-    if (!actionable || !target?.id) return;
-    await medicineApi.updateDose(target.id, {
-      status: 'TAKEN',
-      givenAt: new Date().toISOString(),
-      givenBy: user?.name || 'Caregiver',
-      notes: quickNote || undefined,
-    });
-    await refetch();
-  };
-
-  const doAction = async (action) => {
-    if (!target?.id) return;
-    if (action === 'skip') {
-      await medicineApi.updateDose(target.id, { status: 'SKIPPED', notes: quickNote || undefined });
+  const saveDose = async (status) => {
+    if (!canEdit || saving.current || !target?.id || (status && !actionable)) return false;
+    saving.current = true;
+    try {
+      const payload = status ? {
+        status, expectedStatus: target.status, expectedScheduledAt: target.scheduledAt,
+      } : {};
+      if (status === 'TAKEN') {
+        payload.givenAt = new Date().toISOString();
+        payload.givenBy = user?.name || 'Caregiver';
+      }
+      if (noteOpen) payload.notes = draft.text.trim() || null;
+      const res = await medicineApi.updateDose(target.id, payload);
+      if (!res.success) {
+        showAlert({ title: 'Dose update failed', message: res.error || 'Check the record and try again.' });
+        if (res.status === 409) await refetch();
+        return false;
+      }
+      if (noteOpen) setDraft(null);
       await refetch();
-      return;
+      return true;
+    } catch {
+      showAlert({ title: 'Unable to confirm dose', message: 'Check the dose history before retrying.' });
+      return false;
+    } finally {
+      saving.current = false;
     }
-    if (action === 'missed') {
-      await medicineApi.updateDose(target.id, { status: 'MISSED', notes: quickNote || undefined });
-      await refetch();
-      return;
-    }
-    setNoteOpen((v) => !v);
   };
 
   return (
@@ -245,6 +198,7 @@ export default function GiveDoseScreen({ navigation, route }) {
                     <Text style={styles.heroEmoji}>{getMedEmoji(activeMedicine?.colorIndex || 0)}</Text>
                   </View>
                   <View style={styles.heroText}>
+                    <Text style={styles.heroMeta}>{activeChild?.name}</Text>
                     <Text style={styles.heroName}>{activeMedicine?.name || 'Medicine'}</Text>
                     <Text style={styles.heroMeta}>
                       {activeMedicine?.reason || 'Dose'}
@@ -257,12 +211,12 @@ export default function GiveDoseScreen({ navigation, route }) {
                     </Text>
                   </View>
                 </View>
-                <SwipeToGive
+                {canEdit ? <SwipeToGive
                   key={target?.id || String(activeMedicine?.id || 'none')}
-                  onComplete={onSwipeComplete}
+                  onComplete={() => saveDose('TAKEN')}
                   disabled={!actionable}
-                />
-                {!actionable ? <Text style={styles.swipeDisabledText}>No pending dose for this medicine right now.</Text> : null}
+                /> : <Text style={styles.swipeDisabledText}>Read-only access</Text>}
+                {!actionable ? <Text style={styles.swipeDisabledText}>This dose has already been logged.</Text> : null}
               </>
             ) : (
               <Text style={styles.heroName}>No doses available right now</Text>
@@ -288,7 +242,7 @@ export default function GiveDoseScreen({ navigation, route }) {
 
         <Text style={styles.sectionLabel}>Quick Actions</Text>
         <View style={styles.actionRow}>
-          {QUICK_ACTIONS.map((qa) => (
+          {QUICK_ACTIONS.filter(qa => canEdit && (actionable || (target && qa.key === 'note'))).map((qa) => (
             <QuickAction
               key={qa.key}
               title={qa.title}
@@ -296,21 +250,19 @@ export default function GiveDoseScreen({ navigation, route }) {
               icon={qa.icon}
               bg={qa.bg}
               iconColor={qa.iconColor}
-              onPress={() => doAction(qa.key)}
+              onPress={() => qa.key === 'note'
+                ? setDraft(noteOpen ? null : { id: target.id, text: target.notes || '' })
+                : saveDose(qa.key === 'skip' ? 'SKIPPED' : 'MISSED')}
             />
           ))}
         </View>
 
-        {noteOpen ? (
+        {canEdit && noteOpen ? (
           <View>
-            <TextInput style={styles.noteInput} value={quickNote} onChangeText={setQuickNote} placeholder="Add quick note..." placeholderTextColor={colors.t3} />
+            <TextInput style={styles.noteInput} value={draft.text} onChangeText={text => setDraft({ id: target.id, text })} placeholder="Add quick note..." placeholderTextColor={colors.t3} />
             <TouchableOpacity
               style={styles.noteSaveBtn}
-              onPress={async () => {
-                if (!target?.id) return;
-                await medicineApi.updateDose(target.id, { status: target.status, notes: quickNote || null });
-                await refetch();
-              }}
+              onPress={() => saveDose()}
             >
               <Text style={styles.noteSaveText}>Save Note</Text>
             </TouchableOpacity>

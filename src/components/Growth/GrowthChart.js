@@ -21,10 +21,7 @@ const safeNumber = v => {
   return isNaN(n) || n <= 0 ? null : n;
 };
 
-const getMonthKey = date => {
-  const d = new Date(date);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-};
+const getMonthKey = date => moment.utc(date).format('YYYY-MM');
 
 /* Range options */
 const RANGES = [
@@ -59,13 +56,11 @@ export default function GrowthChart({
   const allMonthsFromData = useMemo(() => {
     if (!records.length) return [];
     const sorted = [...records].sort((a, b) => new Date(a.recordedAt) - new Date(b.recordedAt));
-    const first = new Date(sorted[0].recordedAt);
-    const last = new Date(sorted.at(-1).recordedAt);
+    const first = moment.utc(sorted[0].recordedAt).startOf('month');
+    const last = moment.utc(sorted.at(-1).recordedAt);
     const months = [];
-    const d = new Date(first.getFullYear(), first.getMonth(), 1);
-    while (d <= last) {
-      months.push({ key: getMonthKey(d), label: moment(d).format('MMM YY') });
-      d.setMonth(d.getMonth() + 1);
+    for (const d = first; d.isSameOrBefore(last); d.add(1, 'month')) {
+      months.push({ key: getMonthKey(d), label: d.format('MMM YY') });
     }
     return months;
   }, [records]);
@@ -114,7 +109,7 @@ export default function GrowthChart({
     return sorted
       .map(r => ({
         value: safeNumber(r[activeMetric.key]),
-        label: moment(r.recordedAt).format('DD MMM'),
+        label: moment.utc(r.recordedAt).format('DD MMM'),
         rawDate: r.recordedAt,
       }))
       .filter(d => d.value !== null);

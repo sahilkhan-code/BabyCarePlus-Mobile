@@ -1,6 +1,6 @@
 import apiClient from './apiClients';
 import NetInfo from '@react-native-community/netinfo';
-import { enqueueOfflineMutation, canQueueRequest } from '../services/offlineQueueService';
+import { enqueueOfflineMutation } from '../services/offlineQueueService';
 import { showAlert } from '../context/AlertContext';
 import { analyticsEvents } from '../services/analyticsService';
 import { recordError } from '../services/crashService';
@@ -12,29 +12,16 @@ const isNetworkUnavailable = async () => {
 };
 
 const queueMutation = async (method, url, data) => {
-  const canQueue = canQueueRequest(data);
-  if (!canQueue) {
-    return {
-      success: false,
-      error: 'Offline queue does not support file upload requests.',
-      status: null,
-    };
+  try {
+    const pending = await enqueueOfflineMutation({ method, url, data });
+    showAlert({
+      title: 'Saved offline',
+      message: 'Waiting to sync when you are online. Pending changes: ' + pending,
+    });
+    return { success: false, queued: true, data: { queued: true, pending } };
+  } catch (error) {
+    return { success: false, error: error.message || 'Could not save offline.', status: null };
   }
-
-  const count = await enqueueOfflineMutation({ method, url, data });
-  showAlert({
-    title: 'Saved Offline',
-    message: `No internet connection. Data is stored locally (${count} pending) and will sync when online.`,
-  });
-
-  return {
-    success: true,
-    queued: true,
-    data: {
-      queued: true,
-      pending: count,
-    },
-  };
 };
 
 const trackMutation = (method, url, status, queued = false) => {
@@ -71,7 +58,7 @@ export const get = async (url, config = {}) => {
 export const post = async (url, data, config = {}) => {
   if (await isNetworkUnavailable()) {
     const queuedRes = await queueMutation('post', url, data);
-    trackMutation('post', url, 'queued', true);
+    trackMutation('post', url, queuedRes.queued ? 'queued' : 'failed', !!queuedRes.queued);
     return queuedRes;
   }
 
@@ -94,7 +81,7 @@ export const post = async (url, data, config = {}) => {
 export const patch = async (url, data, config = {}) => {
   if (await isNetworkUnavailable()) {
     const queuedRes = await queueMutation('patch', url, data);
-    trackMutation('patch', url, 'queued', true);
+    trackMutation('patch', url, queuedRes.queued ? 'queued' : 'failed', !!queuedRes.queued);
     return queuedRes;
   }
 
@@ -117,7 +104,7 @@ export const patch = async (url, data, config = {}) => {
 export const del = async (url, config = {}) => {
   if (await isNetworkUnavailable()) {
     const queuedRes = await queueMutation('delete', url, config?.data || null);
-    trackMutation('delete', url, 'queued', true);
+    trackMutation('delete', url, queuedRes.queued ? 'queued' : 'failed', !!queuedRes.queued);
     return queuedRes;
   }
 
@@ -139,7 +126,7 @@ export const del = async (url, config = {}) => {
 export const put = async (url, data, config = {}) => {
   if (await isNetworkUnavailable()) {
     const queuedRes = await queueMutation('put', url, data);
-    trackMutation('put', url, 'queued', true);
+    trackMutation('put', url, queuedRes.queued ? 'queued' : 'failed', !!queuedRes.queued);
     return queuedRes;
   }
 

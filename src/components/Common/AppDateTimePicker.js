@@ -35,7 +35,7 @@ export default function AppDateTimePicker({
   /* ---------------- TIME SELECTED ---------------- */
   const onTimeSelect = (event, selectedTime) => {
     setTimeVisible(false);
-    if (!selectedTime) return;
+    if (event.type === 'dismissed' || !selectedTime) return;
 
     const datePart = tempDate || moment().format('YYYY-MM-DD');
     const timePart = moment(selectedTime).format('HH:mm');

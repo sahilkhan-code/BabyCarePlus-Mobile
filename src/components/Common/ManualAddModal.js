@@ -17,7 +17,7 @@ import SwipeableSheet from './SwipeableSheet';
 const DIAPER_TYPES = [
     { label: 'Wet', value: 'WET' },
     { label: 'Dirty', value: 'DIRTY' },
-    { label: 'Both', value: 'BOTH' },
+    { label: 'Both', value: 'MIXED' },
     { label: 'Dry', value: 'DRY' },
 ];
 
@@ -45,9 +45,7 @@ export default function ManualAddModal({
         setShowDatePicker(false);
         if (event.type === 'set' && selectedDate) {
             const newDate = new Date(dateTime);
-            newDate.setFullYear(selectedDate.getFullYear());
-            newDate.setMonth(selectedDate.getMonth());
-            newDate.setDate(selectedDate.getDate());
+            newDate.setFullYear(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
             setDateTime(newDate);
             // On Android, show time picker immediately after date
             setTimeout(() => setShowTimePicker(true), 150);
@@ -58,8 +56,11 @@ export default function ManualAddModal({
         setShowTimePicker(false);
         if (event.type === 'set' && selectedTime) {
             const newDate = new Date(dateTime);
-            newDate.setHours(selectedTime.getHours());
-            newDate.setMinutes(selectedTime.getMinutes());
+            newDate.setHours(selectedTime.getHours(), selectedTime.getMinutes(), 0, 0);
+            if (newDate.getHours() !== selectedTime.getHours()) {
+                showAlert({ title: 'Invalid time', message: 'That time does not exist on this date.' });
+                return;
+            }
             setDateTime(newDate);
         }
     };
@@ -73,6 +74,14 @@ export default function ManualAddModal({
             return;
         }
 
+        if (tab !== 'diaper') {
+            const bottle = tab === 'feed' && feedType === 'BOTTLE';
+            const value = bottle ? Number(amount) : Number(duration) * 60;
+            if (!Number.isSafeInteger(value) || value <= 0) {
+                showAlert({ title: 'Check activity', message: bottle ? 'Enter a positive whole number of ml.' : 'Enter a positive duration in minutes.' });
+                return;
+            }
+        }
         const basePayload = {
             note,
         };

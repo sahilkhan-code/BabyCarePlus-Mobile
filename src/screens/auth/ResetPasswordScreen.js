@@ -17,6 +17,7 @@ export default function ResetPasswordScreen({ route, navigation }) {
     const [loading, setLoading] = useState(false);
 
     const onReset = async () => {
+        if (loading) return;
         if (!token) {
             showAlert({ title: 'Error', message: 'Invalid or expired reset link' });
             return;

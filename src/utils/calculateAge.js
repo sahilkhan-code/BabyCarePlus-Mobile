@@ -1,3 +1,4 @@
+import moment from 'moment';
 import { parseDateOfBirth } from './parseDateOfBirth';
 
 export default function calculateAgeText(dateOfBirth) {
@@ -5,22 +6,13 @@ export default function calculateAgeText(dateOfBirth) {
 
   const dob = parseDateOfBirth(dateOfBirth);
   if (!dob) return '';
-  const now = new Date();
-
-  let years = now.getFullYear() - dob.getFullYear();
-  let months = now.getMonth() - dob.getMonth();
-  let days = now.getDate() - dob.getDate();
-
-  if (days < 0) {
-    months--;
-    const prevMonth = new Date(now.getFullYear(), now.getMonth(), 0);
-    days += prevMonth.getDate();
-  }
-
-  if (months < 0) {
-    years--;
-    months += 12;
-  }
+  const now = moment().startOf('day');
+  const birth = moment(dob).startOf('day');
+  if (now.isBefore(birth)) return '';
+  const wholeMonths = now.diff(birth, 'months');
+  const years = Math.floor(wholeMonths / 12);
+  const months = wholeMonths % 12;
+  const days = now.diff(birth.add(wholeMonths, 'months'), 'days');
 
   if (years > 0) return `${years}y ${months}m`;
   if (months > 0) return `${months}m ${days}d`;

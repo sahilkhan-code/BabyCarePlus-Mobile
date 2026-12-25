@@ -27,14 +27,19 @@ export default function ContactUsModal({ visible, onClose }) {
 
     useEffect(() => {
         if (visible) {
-            setTimeout(() => {
+            const timer = setTimeout(() => {
                 messageRef.current?.focus();
             }, 350);
+            return () => clearTimeout(timer);
         }
     }, [visible]);
 
     const submit = async () => {
         if (submitting) return;
+        if (subject.trim().length > 120 || message.trim().length > 2000) {
+            showAlert({ title: 'Text too long', message: 'Use up to 120 characters for the subject and 2000 for the message.' });
+            return;
+        }
         if (!message.trim()) {
             showAlert({ title: 'Validation', message: 'Please enter a message' });
             return;
@@ -52,7 +57,8 @@ export default function ContactUsModal({ visible, onClose }) {
             setSubmitting(false);
 
             if (res.success) {
-                showAlert({ title: 'Success', message: 'Message sent successfully. We will get back to you soon.' });
+                const ticket = res.data?.data?.ticketNumber;
+                showAlert({ title: 'Success', message: ticket ? 'Request received. Ticket ' + ticket : 'Request received.' });
                 resetAndClose();
             } else {
                 showAlert({ title: 'Error', message: res.error || 'Failed to send message' });
@@ -77,7 +83,7 @@ export default function ContactUsModal({ visible, onClose }) {
     ];
 
     return (
-        <Modal visible={visible} transparent animationType="slide">
+        <Modal visible={visible} onRequestClose={resetAndClose} transparent animationType="slide">
             <View style={styles.backdrop}>
                 <View style={styles.sheet}>
 
@@ -150,7 +156,7 @@ export default function ContactUsModal({ visible, onClose }) {
                             color={colors.grey6A}
                         />
                         <Text style={styles.infoText}>
-                            Device & app version will be attached automatically.
+                            Include your device model and app version if relevant.
                         </Text>
                     </View>
 

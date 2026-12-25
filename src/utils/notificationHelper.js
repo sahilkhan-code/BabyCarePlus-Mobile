@@ -1,5 +1,5 @@
 import notifee, { TriggerType, AndroidImportance } from '@notifee/react-native';
-import { Platform } from 'react-native';
+import { localAlertsEnabled } from '../services/localAlerts';
 import { showAlert } from '../context/AlertContext';
 
 export async function requestNotificationPermission() {
@@ -32,6 +32,10 @@ export async function ensureChannel() {
  * @param {number} options.delayMin - Delay in minutes from now
  */
 export async function scheduleNotification({ id, title, body, delayMin }) {
+    if (!localAlertsEnabled()) {
+        showAlert({ title: 'Reminder unavailable', message: 'Check notification settings to enable local alerts.' });
+        return;
+    }
     const hasPermission = await requestNotificationPermission();
     if (!hasPermission) return;
 
@@ -39,6 +43,7 @@ export async function scheduleNotification({ id, title, body, delayMin }) {
 
     const timestamp = Date.now() + delayMin * 60 * 1000;
 
+    if (!localAlertsEnabled()) return;
     await notifee.createTriggerNotification(
         {
             id: id || Date.now().toString(),

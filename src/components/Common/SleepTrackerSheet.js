@@ -1,4 +1,5 @@
-import React, { useContext, useEffect, useState } from 'react';
+import { finishTimer } from '../../services/finishTimer';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import {
     View,
     Text,
@@ -63,6 +64,7 @@ export default function SleepTrackerSheet({
                     setRunning(true);
                     const s = res.seconds || 0;
                     setSeconds(s);
+                    setPausedDurationMs(0);
                     setPaused(res.paused || false);
                     setStartEpochMs(Date.now() - (s * 1000));
                     setPausedAtMs(res.paused ? Date.now() : null);
@@ -84,8 +86,16 @@ export default function SleepTrackerSheet({
         setPausedDurationMs,
     ]);
 
+    const starting = useRef(false);
     const startSleep = async () => {
+        if (starting.current) return;
+        starting.current = true;
         try {
+            const current = await SleepModule?.getCurrentTimer();
+            if (current?.running) {
+                showAlert({ title: 'Sleep timer in use', message: 'Check the selected child before starting another timer.' });
+                return;
+            }
             const res = await API.sleep.start({
                 childId: activeChild.id,
             });
@@ -110,22 +120,26 @@ export default function SleepTrackerSheet({
             }
         } catch (e) {
             showAlert({ title: 'Error', message: 'Something went wrong' });
+        } finally {
+            starting.current = false;
         }
     };
 
     const stopSleep = async () => {
         if (!sessionId) return;
 
-        let finalSeconds = seconds;
-        if (startEpochMs) {
-            const now = paused && pausedAtMs ? pausedAtMs : Date.now();
-            finalSeconds = Math.floor((now - startEpochMs - (pausedDurationMs || 0)) / 1000);
-            setSeconds(finalSeconds);
-        }
-
         try {
+            const native = await SleepModule?.getCurrentTimer();
+            if (native?.running && native.sessionId !== sessionId) {
+                showAlert({ title: 'Timer changed', message: 'Reopen the sleep tracker to check the active session.' });
+                return;
+            }
+            const now = paused && pausedAtMs ? pausedAtMs : Date.now();
+            const elapsed = startEpochMs ? Math.floor((now - startEpochMs - pausedDurationMs) / 1000) : seconds;
+            const finalSeconds = native?.running ? native.seconds : Math.max(0, elapsed);
             const input = {
                 sessionId,
+                childId: activeChild.id,
                 durationSec: finalSeconds,
                 note,
             };
@@ -182,11 +196,16 @@ export default function SleepTrackerSheet({
     };
 
     const cancelSleep = () => {
-        if (SleepModule) {
-            SleepModule.stop();
-        }
-
-        resetAll();
+        showAlert({
+            title: 'Discard this sleep?', message: 'This will remove the unfinished session.',
+            isConfirmation: true, confirmText: 'Discard', cancelText: 'Keep running',
+            onConfirm: async () => {
+                if (await finishTimer(SleepModule, API.sleep, sessionId, activeChild.id, true)) {
+                    resetAll();
+                    onStop?.();
+                }
+            },
+        });
     };
 
 

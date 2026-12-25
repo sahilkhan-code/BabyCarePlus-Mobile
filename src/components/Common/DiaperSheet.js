@@ -1,4 +1,4 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import {
     View,
     Text,
@@ -50,7 +50,18 @@ export default function DiaperSheet({ visible, onClose, onSave }) {
     const [lastLog, setLastLog] = useState(null);
 
 
+    useEffect(() => {
+        if (visible) setTime(new Date());
+    }, [visible]);
+
+    const [saving, setSaving] = useState(false);
     const logDiaper = async () => {
+        if (saving) return;
+        if (isCustomReminder && (!Number.isSafeInteger(Number(customReminder)) || Number(customReminder) < 1)) {
+            showAlert({ title: 'Check reminder', message: 'Enter a positive whole number of minutes.' });
+            return;
+        }
+        setSaving(true);
         try {
             const finalReminder = isCustomReminder
                 ? Number(customReminder) || null
@@ -63,33 +74,30 @@ export default function DiaperSheet({ visible, onClose, onSave }) {
                 type: type.toUpperCase(),
                 time,
                 note,
-                color,
-                consistency,
+                color: type === 'Wet' ? null : color,
+                consistency: type === 'Wet' ? null : consistency,
                 remindAfterMin: finalReminder || null,
             };
 
-            setLastLog({
-                ...payload,
-                type,
-            });
-
-            /* 🔥 API CALL */
             const res = await API.diaper.manualAdd(payload);
-            if (!res?.success) {
+            if (!res?.success && !res?.queued) {
                 showAlert({ title: 'Error', message: res?.error || 'Failed to save diaper' });
                 return;
             }
+            setLastLog({ ...payload, type });
             if (finalReminder) {
                 await scheduleNotification({
                     id: `diaper-${activeChild?.id}-${Date.now()}`,
                     title: 'Diaper Change Reminder 🧷',
                     body: `Time to check ${activeChild?.name}'s diaper`,
                     delayMin: finalReminder,
+                }).catch(() => {
+                    showAlert({ title: 'Diaper logged', message: 'The reminder could not be scheduled. Check notifications.' });
                 });
 
             }
 
-            if (onSave) onSave(res.data?.data || payload);
+            if (res.success && onSave) onSave(res.data?.data || payload);
 
             onClose();
             setType('Wet');
@@ -103,6 +111,8 @@ export default function DiaperSheet({ visible, onClose, onSave }) {
             setShowPicker(false);
         } catch (e) {
             showAlert({ title: 'Error', message: 'Something went wrong' });
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -224,17 +234,18 @@ export default function DiaperSheet({ visible, onClose, onSave }) {
                             display="default"
                             onChange={(e, selected) => {
                                 setShowPicker(false);
-                                if (!selected) return;
+                                if (e.type === 'dismissed' || !selected) return;
 
                                 const now = new Date();
 
                                 // prevent future
-                                if (selected > now) {
-                                    setTime(now);
+                                const selectedMinute = new Date(selected);
+                                selectedMinute.setSeconds(0, 0);
+                                if (selectedMinute > now) {
+                                    showAlert({ title: 'Check time', message: 'Choose a time today that has already passed.' });
                                     return;
                                 }
-
-                                setTime(selected);
+                                setTime(selectedMinute);
                             }}
                         />
                     )}
@@ -287,7 +298,7 @@ export default function DiaperSheet({ visible, onClose, onSave }) {
                         <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
                             <Text style={styles.cancelText}>Cancel</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity style={styles.saveBtn} onPress={logDiaper}>
+                        <TouchableOpacity style={styles.saveBtn} disabled={saving} onPress={logDiaper}>
                             <Text style={styles.saveText}>Log Diaper</Text>
                         </TouchableOpacity>
                     </View>

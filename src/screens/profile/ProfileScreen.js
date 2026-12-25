@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { View, Text, FlatList, StyleSheet, RefreshControl } from 'react-native';
 
 import { AuthContext } from '../../context/AuthContext';
@@ -26,14 +26,41 @@ export default function ProfileScreen() {
   const [loading, setLoading] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [editChild, setEditChild] = useState(null);
+  const request = useRef(0);
+  const fetchChildren = useCallback(async () => {
+    const id = ++request.current;
+    setLoading(true);
+    try {
+      const res = await API.children.list();
+      if (id !== request.current) return;
+      if (res.success) {
+        const rows = Array.isArray(res.data) ? res.data : [];
+        setChildren(rows);
+
+        const selected = rows.find(child => child.id === activeChild?.id) || rows[0] || null;
+        await switchChild(selected);
+      } else {
+        showAlert({ title: 'Error', message: res.error || 'Failed to fetch children' });
+      }
+    } catch (e) {
+      showAlert({ title: 'Error', message: 'Something went wrong' });
+    } finally {
+      if (id === request.current) setLoading(false);
+    }
+  }, [activeChild?.id, switchChild]);
+
+
   useEffect(() => {
     fetchChildren();
+    return () => { request.current += 1; };
   }, [fetchChildren]);
 
   useEffect(() => {
     const onChildrenUpdated = (payload = {}) => {
       const rows = Array.isArray(payload.children) ? payload.children : null;
       if (rows) {
+        request.current += 1;
+        setLoading(false);
         setChildren(rows);
         return;
       }
@@ -43,33 +70,6 @@ export default function ProfileScreen() {
     eventBus.on('CHILDREN_UPDATED', onChildrenUpdated);
     return () => eventBus.off('CHILDREN_UPDATED', onChildrenUpdated);
   }, [fetchChildren]);
-
-
-  const fetchChildren = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await API.children.list();
-      if (res.success) {
-        const rows = Array.isArray(res.data) ? res.data : [];
-        setChildren(rows);
-
-        if (activeChild?.id) {
-          const refreshedActiveChild = rows.find((child) => Number(child.id) === Number(activeChild.id));
-          if (refreshedActiveChild) {
-            await switchChild(refreshedActiveChild);
-          }
-        } else if (rows.length === 1) {
-          await switchChild(rows[0]);
-        }
-      } else {
-        showAlert({ title: 'Error', message: res.error || 'Failed to fetch children' });
-      }
-    } catch (e) {
-      showAlert({ title: 'Error', message: 'Something went wrong' });
-    } finally {
-      setLoading(false);
-    }
-  }, [activeChild?.id, switchChild]);
 
 
   const onEditChild = (child) => {
@@ -87,7 +87,10 @@ export default function ProfileScreen() {
         try {
           const res = await API.children.delete(id);
           if (res.success) {
-            fetchChildren();
+            const remaining = children.filter(child => child.id !== id);
+            setChildren(remaining);
+            if (activeChild?.id === id) await switchChild(remaining[0] || null);
+            else await fetchChildren();
           } else {
             showAlert({ title: 'Error', message: res.error || 'Failed to delete child' });
           }
@@ -142,8 +145,9 @@ export default function ProfileScreen() {
                 canEdit={item?.accessRole === 'OWNER' || item?.accessRole === 'EDITOR'}
                 isActive={activeChild?.id === item.id}
                 onSelect={() => {
+                  request.current += 1;
+                  setLoading(false);
                   switchChild(item);
-                  // navigation.navigate('Home');
                   navigation.navigate('Home', {
                     screen: 'Dashboard',
                   });

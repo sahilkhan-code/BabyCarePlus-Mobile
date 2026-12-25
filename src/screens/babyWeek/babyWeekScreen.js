@@ -1,3 +1,4 @@
+import moment from 'moment';
 import React, { useEffect, useState, useRef, useContext, useCallback } from "react";
 import {
     View,
@@ -42,7 +43,6 @@ const getStageFromWeek = (week) => {
 export default function BabyWeekScreen() {
     const { activeChild } = useContext(AuthContext);
     const flatRef = useRef(null);
-    const cardCarouselRef = useRef(true);
 
     const [weeks, setWeeks] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -53,8 +53,7 @@ export default function BabyWeekScreen() {
         if (!dob) return 1;
         const birthDate = parseDateOfBirth(dob);
         if (!birthDate) return 1;
-        const today = new Date();
-        const diffDays = Math.floor((today - birthDate) / (1000 * 60 * 60 * 24));
+        const diffDays = moment().startOf('day').diff(moment(birthDate).startOf('day'), 'days');
         let week = Math.floor(diffDays / 7) + 1;
         if (week < 1) week = 1;
         if (week > 52) week = 52;
@@ -62,26 +61,14 @@ export default function BabyWeekScreen() {
     };
 
     useEffect(() => {
-        const fetchData = async () => {
-            const data = await loadBabyWeeks();
-            setWeeks(data || []);
-            setLoading(false);
-        };
-        fetchData();
+        let mounted = true;
+        loadBabyWeeks().then(data => {
+            if (mounted) setWeeks(data || []);
+        }).finally(() => {
+            if (mounted) setLoading(false);
+        });
+        return () => { mounted = false; };
     }, []);
-
-    useEffect(() => {
-        if (!cardCarouselRef.current) return;
-
-        setTimeout(() => {
-            cardCarouselRef.current.scrollTo({
-                index: 0,
-                animated: false,
-            });
-            setCardIndex(0);
-        }, 100);
-
-    }, [selectedWeek]);
 
     useFocusEffect(
         useCallback(() => {
@@ -90,24 +77,16 @@ export default function BabyWeekScreen() {
             const index = weeks.findIndex((i) => Number(i.week) === Number(currentWeek));
             const finalIndex = index !== -1 ? index : 0;
             setSelectedWeek(finalIndex);
-            setTimeout(() => {
+            setCardIndex(0);
+            const timer = setTimeout(() => {
                 flatRef.current?.scrollToOffset({
                     offset: finalIndex * SNAP,
                     animated: true,
                 });
             }, 400);
+            return () => clearTimeout(timer);
         }, [activeChild?.dateOfBirth, weeks])
     );
-
-    const scrollToCenter = (index) => {
-        if (!flatRef.current) return;
-        const itemWidth = wp(16);
-        const offset = (wp(100) / 2) - (itemWidth / 2);
-        flatRef.current.scrollToOffset({
-            offset: (itemWidth * index) - offset,
-            animated: true,
-        });
-    };
 
     if (loading) {
         return (
@@ -185,6 +164,7 @@ export default function BabyWeekScreen() {
                         if (index < 0) index = 0;
                         if (index > weeks.length - 1) index = weeks.length - 1;
 
+                        if (selectedWeek !== index) setCardIndex(0);
                         setSelectedWeek(index);
                     }}
 
@@ -220,7 +200,7 @@ export default function BabyWeekScreen() {
             {/* CARDS */}
             <View style={styles.carouselWrap}>
                 <Carousel
-                    ref={cardCarouselRef}
+                    key={selectedWeek}
                     width={width}
                     height={hp(20)}
                     data={cards}

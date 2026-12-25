@@ -3,8 +3,11 @@ import { del, get, post, patch } from './apiHandler';
 const medicineApi = {
   getMedicines: (childId) => get(`/children/${childId}/medicines`, { hideLoader: true }),
   getToday: (childId) => get(`/children/${childId}/medicines/today`, { hideLoader: true }),
-  getHistory: (childId, page = 1, limit = 20) =>
-    get(`/children/${childId}/medicines/history?page=${page}&limit=${limit}`, { hideLoader: true }),
+  getHistory: (childId, page, status, medicineId) =>
+    get('/children/' + childId + '/medicines/history', {
+      hideLoader: true,
+      params: { page, limit: 50, status: status === 'ALL' ? undefined : status, medicineId: medicineId || undefined },
+    }),
   createMedicine: (payload, options = {}) =>
     post('/medicines', payload, {
       loaderMessage: 'Saving medicine...',

@@ -66,7 +66,12 @@ export default function ChangePinModal({ visible, onClose }) {
     }
 
     if (step === 'verify') {
-      const storedPin = await getPin();
+      const storedPin = await getPin().catch(() => null);
+      if (!storedPin) {
+        showAlert({ title: 'Unable to read PIN', message: 'Please retry.' });
+        setPin('');
+        return;
+      }
       if (enteredPin !== storedPin) {
         showAlert({ title: 'Incorrect PIN' });
         setPin('');
@@ -102,10 +107,16 @@ export default function ChangePinModal({ visible, onClose }) {
     }
 
     setSaving(true);
-    await savePin(newPin);
-    showAlert({ title: 'Success', message: 'Your PIN has been updated.' });
-    setSaving(false);
-    resetAndClose();
+    try {
+      await savePin(newPin);
+      showAlert({ title: 'Success', message: 'Your PIN has been updated.' });
+      resetAndClose();
+    } catch {
+      setPin('');
+      showAlert({ title: 'Could not save PIN', message: 'Please retry.' });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const onDigitPress = (digit) => {

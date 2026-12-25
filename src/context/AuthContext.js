@@ -1,6 +1,10 @@
-import React, { createContext, useState, useEffect } from 'react';
+import React, { createContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import EncryptedStorage from 'react-native-encrypted-storage';
+import { clearAuth, getAuth, getPushToken, restoreAuth, saveAuth } from '../utils/storage';
+import { setLocalAlerts } from '../services/localAlerts';
+import { getDeviceTimezone } from '../utils/medicineTimeUtils';
+import { refreshSessionToken } from '../api/apiClients';
+import { sanitizeLegacyQueue, clearUserQueue } from '../services/offlineQueueService';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import API from '../api';
 import eventBus from '../utils/eventBus';
@@ -21,11 +25,6 @@ import {
   joinChildRoom,
   leaveChildRoom,
 } from '../services/realtimeSyncService';
-
-export let authToken = null;
-export const setAuthToken = (value) => {
-  authToken = value || null;
-};
 
 export const AuthContext = createContext();
 
@@ -56,10 +55,11 @@ export function AuthProvider({ children }) {
 
   const restoreSession = async () => {
     try {
-      const storedUser = await AsyncStorage.getItem('AUTH_USER');
-      const storedToken = await EncryptedStorage.getItem('AUTH_TOKEN');
-      const storedChild = await AsyncStorage.getItem('ACTIVE_CHILD');
-      const parsedStoredChild = safeParse(storedChild);
+      await sanitizeLegacyQueue();
+      const stored = await restoreAuth();
+      if (!stored) return;
+      const storedToken = stored.token;
+      const parsedStoredChild = safeParse(await AsyncStorage.getItem('ACTIVE_CHILD'));
 
       const [storedPin, storedBiometricEnabled, storedAppLockEnabled] = await Promise.all([
         getPin(),
@@ -67,28 +67,19 @@ export function AuthProvider({ children }) {
         isAppLockEnabled(),
       ]);
 
+      setAppLockEnabledState(storedAppLockEnabled);
+      setBiometricEnabled(storedBiometricEnabled);
+      setLockReady(!!storedPin && storedAppLockEnabled);
+      setIsUnlocked(!storedAppLockEnabled);
+
       if (storedToken) {
-        setAuthToken(storedToken);
+        setUser(stored.user);
         setToken(storedToken);
         connectRealtime(storedToken);
         syncFcmTokenToBackend();
         
-        // Background token refresh
-        API.user.refresh()
-          .then((res) => {
-            if (res?.success && res.data?.token) {
-              const newToken = res.data.token;
-              setAuthToken(newToken);
-              setToken(newToken);
-              EncryptedStorage.setItem('AUTH_TOKEN', newToken);
-            }
-          })
-          .catch(() => {
-            // Silently ignore background failures
-          });
-
         try {
-          const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+          const timeZone = getDeviceTimezone();
           if (timeZone) {
             API.user.updatePreferences({ timeZone });
           }
@@ -96,12 +87,9 @@ export function AuthProvider({ children }) {
         }
       }
 
-      if (storedUser) {
-        setUser(safeParse(storedUser));
-      }
-
       if (storedToken) {
         const res = await API.children.list();
+        if (getAuth()?.user.id !== stored.user.id) return;
         if (res.success) {
           const availableChildren = Array.isArray(res.data) ? res.data : [];
           const matchedStored = parsedStoredChild?.id
@@ -123,16 +111,6 @@ export function AuthProvider({ children }) {
         setActiveChild(null);
       }
 
-      setAppLockEnabledState(storedAppLockEnabled);
-      setBiometricEnabled(storedBiometricEnabled);
-
-      if (storedAppLockEnabled) {
-        setLockReady(!!storedPin);
-        setIsUnlocked(false);
-      } else {
-        setLockReady(false);
-        setIsUnlocked(true);
-      }
     } catch (e) {
       recordError(e, { area: 'auth_restore_session' });
     } finally {
@@ -140,78 +118,47 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const login = async (userData, tokenValue) => {
-    if (!userData || !tokenValue) {
-      console.error('Invalid login payload', userData, tokenValue);
-      return;
-    }
-
-    setAuthToken(tokenValue);
-
+  const login = async (userData, tokenValue, refreshToken) => {
+    const [storedPin, storedAppLockEnabled, biometric] = await Promise.all([
+      getPin(), isAppLockEnabled(), isBiometricEnabled(),
+    ]);
+    await AsyncStorage.multiRemove(['AUTH_USER', 'ACTIVE_CHILD']);
+    await saveAuth(userData, tokenValue, refreshToken);
+    setAppLockEnabledState(storedAppLockEnabled);
+    setBiometricEnabled(biometric);
+    setLockReady(!!storedPin && storedAppLockEnabled);
+    setIsUnlocked(!storedAppLockEnabled);
     setUser(userData);
     setToken(tokenValue);
     connectRealtime(tokenValue);
-
-    await AsyncStorage.setItem('AUTH_USER', JSON.stringify(userData));
-    await EncryptedStorage.setItem('AUTH_TOKEN', tokenValue);
     setAnalyticsUser(String(userData.id));
     setCrashUser(String(userData.id));
 
-    const storedChild = safeParse(await AsyncStorage.getItem('ACTIVE_CHILD'));
     const res = await API.children.list();
-    if (res.success) {
-      const availableChildren = Array.isArray(res.data) ? res.data : [];
-      const matchedStored = storedChild?.id
-        ? availableChildren.find((c) => c.id === storedChild.id)
-        : null;
-      const selected = matchedStored || availableChildren[0] || null;
-      setActiveChild(selected);
-      if (selected) {
-        await AsyncStorage.setItem('ACTIVE_CHILD', JSON.stringify(selected));
-        joinChildRoom(selected.id);
-      } else {
-        await AsyncStorage.removeItem('ACTIVE_CHILD');
-      }
-    } else {
-      setActiveChild(storedChild || null);
-    }
+    if (getAuth()?.user.id !== userData.id) return;
+    await switchChild(res.success ? res.data[0] : null);
 
     syncFcmTokenToBackend();
     try {
-      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const timeZone = getDeviceTimezone();
       if (timeZone) {
         API.user.updatePreferences({ timeZone });
       }
     } catch (err) {
     }
 
-    const [storedPin, storedAppLockEnabled] = await Promise.all([
-      getPin(),
-      isAppLockEnabled(),
-    ]);
-    setAppLockEnabledState(storedAppLockEnabled);
-
-    if (!storedAppLockEnabled) {
-      setLockReady(false);
-      setIsUnlocked(true);
-      return;
-    }
-
-    setLockReady(!!storedPin);
-    setIsUnlocked(false);
   };
 
-  const logout = async () => {
-    // Best-effort server-side logout (revokes FCM tokens).
-    // Must NOT block local sign-out if the network or server is unavailable.
-    try {
-      await API.user.logout();
-    } catch (err) {
-      // Intentionally swallowed — local logout must always succeed.
+  const logout = async ({ localOnly = false, deleted = false } = {}) => {
+    const userId = getAuth()?.user.id;
+    if (!localOnly && userId) {
+      try {
+        await API.user.logout(await getPushToken());
+      } catch {
+        // Local sign-out must work offline.
+      }
     }
-
-    setAuthToken(null);
-
+    const clearing = clearAuth();
     setUser(null);
     setToken(null);
     setActiveChild(null);
@@ -221,8 +168,10 @@ export function AuthProvider({ children }) {
     setBiometricEnabled(false);
     disconnectRealtime();
 
-    await AsyncStorage.clear();
-    await EncryptedStorage.clear();
+    await setLocalAlerts(false).catch(error => recordError(error, { area: 'clear_local_alarms' }));
+    await clearing;
+    await AsyncStorage.multiRemove(['AUTH_USER', 'ACTIVE_CHILD']);
+    if (deleted && userId) await clearUserQueue(userId);
     setAnalyticsUser(null);
     setCrashUser(null);
 
@@ -234,16 +183,30 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const onUnauthorized = async () => {
-      if (!token) return;
-      await logout();
-      showAlert({
-        title: 'Session expired',
-        message: 'Please sign in again.',
-      });
+      if (!getAuth()) return;
+      await logout({ localOnly: true });
+      showAlert({ title: 'Session expired', message: 'Please sign in again.' });
     };
-
+    const onRefresh = (value) => {
+      setToken(value);
+      connectRealtime(value);
+    };
     eventBus.on('AUTH_UNAUTHORIZED', onUnauthorized);
-    return () => eventBus.off('AUTH_UNAUTHORIZED', onUnauthorized);
+    eventBus.on('AUTH_REFRESHED', onRefresh);
+    return () => {
+      eventBus.off('AUTH_UNAUTHORIZED', onUnauthorized);
+      eventBus.off('AUTH_REFRESHED', onRefresh);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    const timer = setInterval(() => {
+      refreshSessionToken(token).catch(() => {
+        // Offline sessions retry on the next authenticated request.
+      });
+    }, 14 * 60 * 1000);
+    return () => clearInterval(timer);
   }, [token]);
 
   useEffect(() => {
@@ -251,23 +214,46 @@ export function AuthProvider({ children }) {
     joinChildRoom(activeChild.id);
   }, [token, activeChild?.id]);
 
-  const switchChild = async (child) => {
-    if (!child?.id) return;
-    if (activeChild?.id && activeChild.id !== child.id) {
-      leaveChildRoom(activeChild.id);
+  const switchChild = useCallback(async (child) => {
+    if (activeChild?.id && activeChild.id !== child?.id) leaveChildRoom(activeChild.id);
+    setActiveChild(child || null);
+    if (!child?.id) {
+      await AsyncStorage.removeItem('ACTIVE_CHILD');
+      return;
     }
-    setActiveChild(child);
     await AsyncStorage.setItem('ACTIVE_CHILD', JSON.stringify(child));
     joinChildRoom(child.id);
-  };
+  }, [activeChild?.id]);
+
+  useEffect(() => {
+    let active = true;
+    const refreshAccess = async ({ childId, entity, payload, action }) => {
+      if (childId !== activeChild?.id) return;
+      if (entity === 'member' && payload?.memberUserId !== user?.id) return;
+      const res = await API.children.list();
+      if (!active || user?.id !== getAuth()?.user.id) return;
+      if (!res.success) {
+        if (action === 'deleted' || action === 'removed') await switchChild(null);
+        return;
+      }
+      eventBus.emit('CHILDREN_UPDATED', { children: res.data });
+      await switchChild(res.data.find(child => child.id === childId) || res.data[0] || null);
+    };
+    eventBus.on('CHILD_ACCESS_CHANGED', refreshAccess);
+    return () => {
+      active = false;
+      eventBus.off('CHILD_ACCESS_CHANGED', refreshAccess);
+    };
+  }, [activeChild?.id, switchChild, user?.id]);
 
   const enableBiometric = async (value) => {
-    setBiometricEnabled(value);
     await storeBiometricEnabled(value);
+    setBiometricEnabled(value);
   };
 
   const setAppLockEnabled = async (value) => {
     const enabled = !!value;
+    const pinExists = enabled && !!(await getPin());
     await storeAppLockEnabled(enabled);
     setAppLockEnabledState(enabled);
 
@@ -277,8 +263,6 @@ export function AuthProvider({ children }) {
       return;
     }
 
-    const storedPin = await getPin();
-    const pinExists = !!storedPin;
     setLockReady(pinExists);
     if (!pinExists) {
       setIsUnlocked(false);

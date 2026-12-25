@@ -1,3 +1,6 @@
+import API from '../api';
+import { finishTimer } from '../services/finishTimer';
+import eventBus from '../utils/eventBus';
 import React, { useCallback, useContext, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, AppState } from 'react-native';
 import { SleepRunningContext } from '../context/SleepRunningContext';
@@ -8,7 +11,7 @@ import { hp, wp } from '../components/Common/HeightWidthRation';
 
 const { SleepModule } = NativeModules;
 
-export default function SleepLiveToast({ navigation }) {
+export default function SleepLiveToast({ navigation, childId }) {
 
     const {
         running,
@@ -17,6 +20,7 @@ export default function SleepLiveToast({ navigation }) {
         setSeconds,
         paused,
         setPaused,
+        sessionId,
         setSessionId,
     } = useContext(SleepRunningContext);
 
@@ -77,7 +81,7 @@ export default function SleepLiveToast({ navigation }) {
 
             <TouchableOpacity
                 style={{ flex: 1 }}
-                onPress={() => navigation?.navigate?.('Home')}
+                onPress={() => navigation.navigate('App', { screen: 'Home', params: { screen: 'Dashboard' } })}
             >
                 <Text style={styles.text}>
                     😴 {paused ? 'Paused' : 'Sleeping'} • {timeStr}
@@ -107,10 +111,13 @@ export default function SleepLiveToast({ navigation }) {
 
             {/* STOP */}
             <TouchableOpacity
-                onPress={() => {
-                    SleepModule.stop();
-                    setRunning(false);
-                    setSeconds(0);
+                onPress={async () => {
+                    if (await finishTimer(SleepModule, API.sleep, sessionId, childId)) {
+                        setRunning(false);
+                        setSeconds(0);
+                        setSessionId(null);
+                        eventBus.emit('CHILD_SYNC', { childId });
+                    }
                 }}
             >
                 <Text style={styles.stop}>STOP</Text>

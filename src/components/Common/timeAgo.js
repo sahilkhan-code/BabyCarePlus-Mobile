@@ -1,3 +1,4 @@
+import moment from 'moment';
 /**
  * Smart date formatter for dashboard & lists
  *
@@ -11,15 +12,9 @@ export const timeAgo = (date, type = 'past') => {
   const d = new Date(date);
   const today = new Date();
 
-  // Normalize both to midnight to avoid timezone issues
-  d.setHours(0, 0, 0, 0);
-  today.setHours(0, 0, 0, 0);
-
-  const dayMs = 1000 * 60 * 60 * 24;
-  const diffDays =
-    type === 'past'
-      ? Math.floor((today - d) / dayMs)
-      : Math.floor((d - today) / dayMs);
+  if (!Number.isFinite(d.getTime())) return '-';
+  const days = moment(today).startOf('day').diff(moment(d).startOf('day'), 'days');
+  const diffDays = type === 'past' ? days : -days;
 
   /* ---------- TODAY ---------- */
   if (diffDays === 0) return 'Today';

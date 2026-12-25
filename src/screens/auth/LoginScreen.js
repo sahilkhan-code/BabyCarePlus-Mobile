@@ -29,14 +29,8 @@ import { MEDICAL_DISCLAIMER, PRIVACY_POLICY_URL, TERMS_URL } from '../../config/
 import { useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
 
 const normalizeAuthResponse = (res) => {
-  if (res?.data?.user && res?.data?.token) {
-    return { user: res.data.user, token: res.data.token };
-  }
-
-  if (res?.data?.data?.user && res?.data?.data?.token) {
-    return { user: res.data.data.user, token: res.data.data.token };
-  }
-
+  const data = res?.data?.data ?? res?.data;
+  if (data?.user && data.token && data.refreshToken) return data;
   throw new Error('Invalid auth response');
 };
 
@@ -58,7 +52,7 @@ const LoginScreen = ({ navigation }) => {
 
   /* ================= EMAIL LOGIN ================= */
   const handleLogin = async () => {
-    if (submitting) return;
+    if (submitting || googleSubmitting) return;
     const safeEmail = normalizeEmail(email);
     const passwordError = validatePassword(password);
     if (!validateEmail(safeEmail)) {
@@ -74,17 +68,18 @@ const LoginScreen = ({ navigation }) => {
       setSubmitting(true);
       showLoader('Signing in...');
       const res = await API.user.login({ email: safeEmail, password });
-      hideLoader();
-      setSubmitting(false);
-
       if (!res?.success) {
+        hideLoader();
+        setSubmitting(false);
         analyticsEvents.loginFailed('invalid_credentials');
         showAlert({ title: 'Login Error', message: res?.error || res?.message || 'Login failed' });
         return;
       }
 
-      const { user, token } = normalizeAuthResponse(res);
-      await login(user, token);
+      const { user, token, refreshToken } = normalizeAuthResponse(res);
+      await login(user, token, refreshToken);
+      hideLoader();
+      setSubmitting(false);
       analyticsEvents.loginSuccess('email');
 
     } catch (err) {
@@ -98,7 +93,7 @@ const LoginScreen = ({ navigation }) => {
 
   /* ================= GOOGLE LOGIN ================= */
   const handleGoogleLogin = async () => {
-    if (googleSubmitting) return;
+    if (googleSubmitting || submitting) return;
     try {
       setGoogleSubmitting(true);
       showLoader('Signing in with Google...');
@@ -131,17 +126,18 @@ const LoginScreen = ({ navigation }) => {
 
       const res = await API.user.googleLogin({ idToken });
 
-      hideLoader();
-      setGoogleSubmitting(false);
-
       if (!res?.success) {
+        hideLoader();
+        setGoogleSubmitting(false);
         analyticsEvents.loginFailed('google_failed');
         showAlert({ title: 'Google Login Error', message: res?.message || res?.error || 'Google login failed' });
         return;
       }
 
-      const { user, token } = normalizeAuthResponse(res);
-      await login(user, token);
+      const { user, token, refreshToken } = normalizeAuthResponse(res);
+      await login(user, token, refreshToken);
+      hideLoader();
+      setGoogleSubmitting(false);
       analyticsEvents.loginSuccess('google');
 
     } catch (error) {

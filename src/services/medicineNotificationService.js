@@ -1,3 +1,4 @@
+import { localAlertsEnabled } from './localAlerts';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import notifee, { TriggerType } from '@notifee/react-native';
 import moment from 'moment';
@@ -46,7 +47,7 @@ const saveStoredMap = async (map) => {
 };
 
 export async function syncMedicineDoseNotifications({ childId, upcoming = [], missed = [] }) {
-  if (!childId) return;
+  if (!childId || !localAlertsEnabled()) return;
 
   const hasPermission = await requestPushPermission();
   if (!hasPermission) return;
@@ -73,6 +74,7 @@ export async function syncMedicineDoseNotifications({ childId, upcoming = [], mi
   }
 
   for (const dose of validUpcoming) {
+    if (!localAlertsEnabled()) return;
     const fireAtMs = new Date(dose.scheduledAt).getTime();
     const notificationId = buildNotificationId(dose.id);
     const medName = dose?.medicine?.name || 'Medicine';
@@ -111,11 +113,12 @@ export async function syncMedicineDoseNotifications({ childId, upcoming = [], mi
       if (!dose?.id) return false;
       const ts = new Date(dose?.scheduledAt || '').getTime();
       if (!Number.isFinite(ts)) return false;
-      return Date.now() - ts <= 2 * 60 * 60 * 1000; // alert recently missed doses only
+      return ts <= Date.now() && Date.now() - ts <= 2 * 60 * 60 * 1000; // alert recently missed doses only
     })
     : [];
 
   for (const dose of recentMissed) {
+    if (!localAlertsEnabled()) return;
     const id = `med-missed-${dose.id}`;
     if (sentMissed.has(id)) continue;
     const medName = dose?.medicine?.name || 'Medicine';

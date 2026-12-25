@@ -110,10 +110,10 @@ export default function BottomTabs() {
         },
       })}
     >
-      <Tab.Screen name="Dashboard" component={DashboardScreen} />
-      <Tab.Screen name="Growth" component={GrowthScreen} />
-      <Tab.Screen name="Vaccines" component={VaccinesScreen} />
-      <Tab.Screen name="Medicine" component={MedicineTabScreen} />
+      <Tab.Screen name="Dashboard" navigationKey={String(activeChild?.id)} component={DashboardScreen} />
+      <Tab.Screen name="Growth" navigationKey={String(activeChild?.id)} component={GrowthScreen} />
+      <Tab.Screen name="Vaccines" navigationKey={String(activeChild?.id)} component={VaccinesScreen} />
+      <Tab.Screen name="Medicine" navigationKey={String(activeChild?.id)} component={MedicineTabScreen} />
       <Tab.Screen name="Profile" component={ProfileScreen} />
     </Tab.Navigator>
   );

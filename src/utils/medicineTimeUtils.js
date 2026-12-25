@@ -12,9 +12,9 @@
  */
 export const getDeviceTimezone = () => {
     try {
-        return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
     } catch (e) {
-        return 'UTC';
+        return null;
     }
 };
 
@@ -151,4 +151,15 @@ export const getStatusLabel = (status) => {
         SKIPPED: 'Skipped',
     };
     return labels[status] || status || 'Unknown';
+};
+// Never substitute another dose if the selected row disappears during a refresh.
+export const buildDoseQueue = (medicines, doseId) => {
+    const queue = medicines.map(medicine => {
+        const sorted = [...(medicine.doses || [])].sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
+        const selected = doseId && sorted.find(d => String(d.id) === String(doseId));
+        const pending = sorted.find(d => d.status === 'UPCOMING' || d.status === 'MISSED');
+        return { medicine, targetDose: selected || pending || null, fallbackDose: sorted[0] };
+    }).filter(item => item.fallbackDose);
+    if (doseId && !queue.some(item => String(item.targetDose?.id) === String(doseId))) return [];
+    return queue;
 };

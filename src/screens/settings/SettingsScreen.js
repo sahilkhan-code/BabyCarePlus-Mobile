@@ -16,6 +16,8 @@ import { authenticateBiometric } from '../../services/biometric';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import fonts from '../../theme/fonts';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { setLocalAlerts } from '../../services/localAlerts';
+import { syncNotificationState } from '../../services/notificationSyncService';
 import ChangePinModal from '../lock/ChangePinModal';
 import { showAlert } from '../../context/AlertContext';
 import { useFocusEffect } from '@react-navigation/native';
@@ -43,6 +45,7 @@ export default function SettingsScreen() {
   const [changePinVisible, setChangePinVisible] = useState(false);
   const [hasPin, setHasPin] = useState(false);
 
+  const [updatingNotifications, setUpdatingNotifications] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
 
   const [contactVisible, setContactVisible] = useState(false);
@@ -116,6 +119,7 @@ export default function SettingsScreen() {
   }, [token]);
 
   const toggleNotifications = async (value) => {
+    if (updatingNotifications) return;
     if (!token) {
       showAlert({
         title: 'Please login',
@@ -124,12 +128,14 @@ export default function SettingsScreen() {
       return;
     }
 
+    setUpdatingNotifications(true);
     setNotificationsEnabled(value);
     const res = await API.user.updatePreferences({
       notificationsEnabled: value,
-    });
+    }).catch(() => ({ success: false }));
 
     if (!res.success) {
+      setUpdatingNotifications(false);
       setNotificationsEnabled(!value);
       showAlert({
         title: 'Update failed',
@@ -138,8 +144,16 @@ export default function SettingsScreen() {
       return;
     }
 
-    if (value) {
-      syncFcmTokenToBackend();
+    try {
+      await setLocalAlerts(value);
+      if (value) {
+        syncFcmTokenToBackend();
+        await syncNotificationState({ activeChildId: activeChild?.id, force: true });
+      }
+    } catch {
+      showAlert({ title: 'Settings saved', message: 'Could not update local alarms. Check device notifications.' });
+    } finally {
+      setUpdatingNotifications(false);
     }
   };
 
@@ -199,7 +213,7 @@ export default function SettingsScreen() {
         title: 'Account deleted',
         message: 'Your account and related data have been permanently deleted.',
       });
-      await logout();
+      await logout({ localOnly: true, deleted: true });
     } catch (err) {
       setDeleteLoading(false);
       recordError(err, { area: 'settings_delete_account' });
@@ -230,7 +244,7 @@ export default function SettingsScreen() {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ flexGrow: 1, paddingBottom: hp(30) }}>
+    <ScrollView keyboardShouldPersistTaps="handled" style={styles.container} contentContainerStyle={{ flexGrow: 1, paddingBottom: hp(30) }}>
 
       {/* 🔐 SECURITY */}
       <Text style={styles.sectionTitle}>Security</Text>
@@ -316,6 +330,7 @@ export default function SettingsScreen() {
 
           <Switch
             value={notificationsEnabled}
+            disabled={updatingNotifications}
             onValueChange={toggleNotifications}
             trackColor={{ false: colors.grey6A, true: colors.blueTheme }}
             thumbColor={notificationsEnabled ? colors.blueTheme : colors.grey6A}

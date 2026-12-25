@@ -35,7 +35,7 @@ export default function CustomDatePicker({
     }, [visible, fromDate, toDate]);
 
     const onDayPress = day => {
-        const selected = new Date(day.dateString);
+        const selected = moment(day.dateString, 'YYYY-MM-DD', true).toDate();
 
         // No from OR both selected → start new range
         if (!tempFrom || (tempFrom && tempTo)) {

@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   SectionList,
   Modal,
-  ScrollView,
   Image,
 } from 'react-native';
 
@@ -129,16 +128,9 @@ export default function HistoryScreen() {
 
   const { activeChild } = useContext(AuthContext);
   const canEditCurrentChild = canEditChildData(activeChild);
-  const getLast10DaysRange = () => {
-    const end = new Date();
-    const start = new Date();
-    start.setDate(end.getDate() - 2);
-    return { start, end };
-  };
-
-  const { start: defaultFrom, end: defaultTo } = getLast10DaysRange();
-  const [fromDate, setFromDate] = useState(defaultFrom);
-  const [toDate, setToDate] = useState(defaultTo);
+  const [fromDate, setFromDate] = useState(() => moment().subtract(6, 'days').startOf('day').toDate());
+  const [toDate, setToDate] = useState(() => new Date());
+  const request = useRef(0);
   const [activeTab, setActiveTab] = useState('All');
   const [feedTab, setFeedTab] = useState('Breastfeeding');
   const [feeding, setFeeding] = useState([]);
@@ -149,6 +141,7 @@ export default function HistoryScreen() {
   const [actionItem, setActionItem] = useState(null);
   const [showActions, setShowActions] = useState(false);
   const [editVisible, setEditVisible] = useState(false);
+  const [durationEdited, setDurationEdited] = useState(false);
   const [editDuration, setEditDuration] = useState('');
   const [editAmount, setEditAmount] = useState('');
   const [editFoodName, setEditFoodName] = useState('');
@@ -165,7 +158,15 @@ export default function HistoryScreen() {
   const [chartRange, setChartRange] = useState('7D');
   const [chartStat, setChartStat] = useState('TOTAL'); // TOTAL or AVG
 
+  const chooseRange = range => {
+    const end = moment();
+    setChartRange(range);
+    setToDate(end.toDate());
+    setFromDate(end.subtract(range === '7D' ? 6 : 29, 'days').startOf('day').toDate());
+  };
+
   const loadData = useCallback(async () => {
+    const id = ++request.current;
     if (!activeChild) return;
     setLoading(true);
 
@@ -175,6 +176,13 @@ export default function HistoryScreen() {
       API.diaper?.getRange?.(activeChild.id, fromDate, toDate) // safe
     ]);
 
+    if (id !== request.current) return;
+    if (!feedRes?.success || !sleepRes?.success || !diaperRes?.success) {
+      if (!feedRes?.success) setFeeding([]);
+      if (!sleepRes?.success) setSleep([]);
+      if (!diaperRes?.success) setDiaper([]);
+      showAlert({ title: 'Incomplete history', message: 'Some records could not be loaded. Refresh to retry.' });
+    }
     if (feedRes?.success) {
       const list = feedRes?.data?.data || [];
       setFeeding(Array.isArray(list) ? list : []);
@@ -205,7 +213,11 @@ export default function HistoryScreen() {
     };
 
     eventBus.on('CHILD_SYNC', onChildSync);
-    return () => eventBus.off('CHILD_SYNC', onChildSync);
+    eventBus.on('OFFLINE_SYNCED', loadData);
+    return () => {
+      eventBus.off('CHILD_SYNC', onChildSync);
+      eventBus.off('OFFLINE_SYNCED', loadData);
+    };
   }, [activeChild?.id, loadData]);
 
   const saveDiaper = async payload => {
@@ -221,6 +233,10 @@ export default function HistoryScreen() {
         note: payload.note || null,
       });
 
+      if (res?.queued) {
+        setShowAddModal(false);
+        return;
+      }
       if (!res?.success) {
         showAlert({ title: 'Error', message: res?.error || 'Failed to save diaper' });
         return;
@@ -303,6 +319,10 @@ export default function HistoryScreen() {
         note: payload.note || null,
       });
 
+      if (res?.queued) {
+        setShowAddModal(false);
+        return;
+      }
       if (!res.success) {
         showAlert({ title: 'Error', message: res.error || 'Failed to save feed' });
         return;
@@ -329,6 +349,10 @@ export default function HistoryScreen() {
         note: payload.note || null,
       });
 
+      if (res?.queued) {
+        setShowAddModal(false);
+        return;
+      }
       if (!res.success) {
         showAlert({ title: 'Error', message: res.error || 'Failed to save sleep' });
         return;
@@ -459,6 +483,7 @@ export default function HistoryScreen() {
     setShowActions(false);
     setActionItem(item);
 
+    setDurationEdited(false);
     setEditDuration('');
     setEditAmount('');
     setEditFoodName('');
@@ -479,7 +504,9 @@ export default function HistoryScreen() {
       } else if (item.payload.feedType === 'BOTTLE') {
         setEditAmount(item.payload.amountMl ? String(item.payload.amountMl) : '');
         setEditNote(item.payload.note || '');
-      } else if (item.payload.feedType === 'SOLID') {
+      } else if (item.payload.feedType !== 'SOLID') {
+        setEditNote(item.payload.note || '');
+      } else {
         setEditFoodName(item.payload.foodName || '');
         setEditQuantity(item.payload.quantity ? String(item.payload.quantity) : '');
         setEditNote(item.payload.note || '');
@@ -505,23 +532,32 @@ export default function HistoryScreen() {
       if (actionItem.type === 'feed') {
         const feedType = actionItem?.payload?.feedType;
         if (feedType === 'BREASTFEEDING') {
-          const leftMin = Number(editLeftMin || 0);
-          const rightMin = Number(editRightMin || 0);
-          const leftSec = Math.max(0, leftMin) * 60;
-          const rightSec = Math.max(0, rightMin) * 60;
+          const split = parseNursingSplit(actionItem.payload.note);
+          const leftSec = durationEdited ? Number(editLeftMin) * 60 : clockToSeconds(split?.left);
+          const rightSec = durationEdited ? Number(editRightMin) * 60 : clockToSeconds(split?.right);
+          if (durationEdited && (![leftSec, rightSec].every(Number.isSafeInteger) || leftSec < 0 || rightSec < 0 || leftSec + rightSec <= 0)) {
+            showAlert({ title: 'Check duration', message: 'Enter a positive nursing duration.' });
+            return;
+          }
           res = await API.feeding.update(actionItem.rawId, {
-            durationSec: leftSec + rightSec,
-            note: mergeNursingNoteWithSplit(editNote, leftSec, rightSec),
+            ...(durationEdited && { durationSec: leftSec + rightSec }),
+            note: durationEdited || split ? mergeNursingNoteWithSplit(editNote, leftSec, rightSec) : editNote.trim() || null,
           });
         } else if (feedType === 'BOTTLE') {
+          if (editAmount && (!Number.isInteger(Number(editAmount)) || Number(editAmount) <= 0)) {
+            showAlert({ title: 'Check amount', message: 'Enter a positive whole number of ml.' });
+            return;
+          }
           res = await API.feeding.update(actionItem.rawId, {
             amountMl: editAmount ? Number(editAmount) : undefined,
             note: editNote?.trim() || null,
           });
         } else {
           res = await API.feeding.update(actionItem.rawId, {
-            foodName: editFoodName?.trim() || null,
-            quantity: editQuantity?.trim() || null,
+            ...(feedType === 'SOLID' && {
+              foodName: editFoodName?.trim() || null,
+              quantity: editQuantity?.trim() || null,
+            }),
             note: editNote?.trim() || null,
           });
         }
@@ -531,15 +567,20 @@ export default function HistoryScreen() {
           note: editNote?.trim() || null,
         });
       } else {
+        const seconds = Number(editDuration) * 60;
+        if (durationEdited && (!Number.isSafeInteger(seconds) || seconds <= 0)) {
+          showAlert({ title: 'Check duration', message: 'Enter a positive sleep duration.' });
+          return;
+        }
         res = await API.sleep.update(actionItem.rawId, {
-          durationSec: editDuration ? Number(editDuration) * 60 : undefined,
+          ...(durationEdited && { durationSec: seconds }),
           note: editNote?.trim() || null,
         });
       }
 
-      if (res.success) {
+      if (res.success || res.queued) {
         setEditVisible(false);
-        await loadData();
+        if (!res.queued) await loadData();
       } else {
         showAlert({ title: 'Update Error', message: res.error || 'Failed to update record' });
       }
@@ -565,6 +606,7 @@ export default function HistoryScreen() {
           res = await API.diaper?.delete?.(item.rawId);
         }
 
+        if (res.queued) return;
         if (res.success) {
           await loadData();
         } else {
@@ -578,7 +620,7 @@ export default function HistoryScreen() {
     <View style={styles.container}>
       {canEditCurrentChild ? (
         <DraggableFab
-          onPress={() => setShowAddModal(true)}
+          onPress={() => { setManualDate(new Date()); setShowAddModal(true); }}
           topInset={hp(90)}
           bottomInset={hp(95)}
         />
@@ -589,6 +631,7 @@ export default function HistoryScreen() {
       </View> */}
 
       <ManualAddModal
+        key={String(showAddModal)}
         visible={canEditCurrentChild && showAddModal}
         onClose={() => setShowAddModal(false)}
         dateTime={manualDate}
@@ -622,8 +665,7 @@ export default function HistoryScreen() {
               onPressFrom={() => setShowDatePicker(true)}
               onPressTo={() => setShowDatePicker(true)}
               onClear={() => {
-                setFromDate(null);
-                setToDate(null);
+                chooseRange('7D');
               }}
             />
 
@@ -685,57 +727,58 @@ export default function HistoryScreen() {
         </View>
       </View>
 
-      <ScrollView style={{ flex: 1 }}>
+      <SectionList
+        style={{ flex: 1 }}
+        ListHeaderComponent={
+          <>
+            {activeTab === 'Feeding' && (
+              <View style={styles.subTabRow}>
+                {FEED_TABS.map(t => (
+                  <TouchableOpacity
+                    key={t}
+                    onPress={() => setFeedTab(t)}
+                    style={[styles.subTab, feedTab === t && styles.subTabActive]}
+                  >
+                    <Text
+                      style={[
+                        styles.subTabText,
+                        feedTab === t && styles.subTabTextActive,
+                      ]}
+                    >
+                      {t}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
 
-        {activeTab === 'Feeding' && (
-          <View style={styles.subTabRow}>
-            {FEED_TABS.map(t => (
-              <TouchableOpacity
-                key={t}
-                onPress={() => setFeedTab(t)}
-                style={[styles.subTab, feedTab === t && styles.subTabActive]}
-              >
-                <Text
-                  style={[
-                    styles.subTabText,
-                    feedTab === t && styles.subTabTextActive,
-                  ]}
-                >
-                  {t}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-
-        <View style={styles.chartSection}>
+            <View style={styles.chartSection}>
 
 
-          {chartData.length > 0 ? (
-            <HistoryBarChart
-              key={`chart-${activeTab}-${feedTab}-${chartRange}`}
-              data={chartData}
-              title={`Daily ${activeTab}`}
-              dateRangeText={`${moment(fromDate).format('D MMM')} — ${moment(toDate).format('D MMM, YYYY')}`}
-              range={chartRange}
-              onRangeChange={setChartRange}
-              isSleep={activeTab === 'Sleep'}
-              yAxisUnit={
-                activeTab === 'Feeding'
-                  ? feedTab === 'Breastfeeding' ? 'min' : feedTab === 'Bottle' ? 'ml' : 'count'
-                  : activeTab === 'Sleep' ? 'min' : 'count'
-              }
-              xAxisLabel={chartRange.includes('D') ? 'Days' : 'Months'}
-            />
-          ) : (
-            <View style={styles.noDataChart}>
-              <Text style={styles.noDataText}>Not enough data for this range</Text>
+              {chartData.length > 0 ? (
+                <HistoryBarChart
+                  key={`chart-${activeTab}-${feedTab}-${chartRange}`}
+                  data={chartData}
+                  title={`Daily ${activeTab}`}
+                  dateRangeText={`${moment(fromDate).format('D MMM')} — ${moment(toDate).format('D MMM, YYYY')}`}
+                  range={chartRange}
+                  onRangeChange={chooseRange}
+                  isSleep={activeTab === 'Sleep'}
+                  yAxisUnit={
+                    activeTab === 'Feeding'
+                      ? feedTab === 'Breastfeeding' ? 'min' : feedTab === 'Bottle' ? 'ml' : 'count'
+                      : activeTab === 'Sleep' ? 'min' : 'count'
+                  }
+                  xAxisLabel={chartRange.includes('D') ? 'Days' : 'Months'}
+                />
+              ) : (
+                <View style={styles.noDataChart}>
+                  <Text style={styles.noDataText}>Not enough data for this range</Text>
+                </View>
+              )}
             </View>
-          )}
-        </View>
-
-
-        <SectionList
+          </>
+        }
           sections={groupedTimeline}
           keyExtractor={item => item.id}
           contentContainerStyle={{ paddingBottom: hp(40) }}
@@ -811,7 +854,6 @@ export default function HistoryScreen() {
             )
           }
         />
-      </ScrollView>
 
       {canEditCurrentChild ? (
         <CustomActions
@@ -843,7 +885,7 @@ export default function HistoryScreen() {
                     placeholder="0"
                     placeholderTextColor={colors.black}
                     value={editLeftMin}
-                    onChangeText={setEditLeftMin}
+                    onChangeText={value => { setDurationEdited(true); setEditLeftMin(value); }}
                     keyboardType="numeric"
                   />
                 </View>
@@ -853,7 +895,7 @@ export default function HistoryScreen() {
                     placeholder="0"
                     placeholderTextColor={colors.black}
                     value={editRightMin}
-                    onChangeText={setEditRightMin}
+                    onChangeText={value => { setDurationEdited(true); setEditRightMin(value); }}
                     keyboardType="numeric"
                   />
                 </View>
@@ -866,7 +908,7 @@ export default function HistoryScreen() {
                 placeholder="Enter duration"
                 placeholderTextColor={colors.black}
                 value={editDuration}
-                onChangeText={setEditDuration}
+                onChangeText={value => { setDurationEdited(true); setEditDuration(value); }}
                 keyboardType="numeric"
               />
             )}
@@ -904,7 +946,7 @@ export default function HistoryScreen() {
             {actionItem?.type === 'diaper' && (
               <AppInput
                 label="Type"
-                placeholder="WET / DIRTY / MIXED"
+                placeholder="WET / DIRTY / MIXED / DRY"
                 placeholderTextColor={colors.black}
                 value={editDiaperType}
                 onChangeText={setEditDiaperType}
@@ -941,10 +983,11 @@ export default function HistoryScreen() {
         maxDate={moment().format('YYYY-MM-DD')}
         onApply={(from, to) => {
           const diffDays = moment(to).diff(moment(from), 'days');
-          if (diffDays > 30) {
+          if (!Number.isFinite(diffDays) || diffDays < 0 || diffDays >= 30) {
             showAlert({ title: 'Limit', message: 'Please select max 30 days range' });
             return;
           }
+          setChartRange(diffDays < 7 ? '7D' : '30D');
           setFromDate(from);
           setToDate(to);
           setShowDatePicker(false);

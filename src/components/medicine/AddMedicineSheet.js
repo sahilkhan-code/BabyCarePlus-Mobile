@@ -14,6 +14,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import ImagePicker from 'react-native-image-crop-picker';
 import LinearGradient from 'react-native-linear-gradient';
 import resolveMediaUri from '../../utils/resolveMediaUri';
+import { getDeviceTimezone } from '../../utils/medicineTimeUtils';
 import medicineApi from '../../api/medicineApi';
 import { showAlert } from '../../context/AlertContext';
 import { colors, radius, shadow } from '../../constants/medicineColors';
@@ -224,16 +225,26 @@ export default function AddMedicineSheet({ visible, onClose, childId, onSaved, e
   };
 
   const save = async () => {
+    if (!editingMedicine?.timeZone && !getDeviceTimezone()) {
+      showAlert({ title: 'Time zone unavailable', message: 'Check the time zone in device settings and try again.' });
+      return false;
+    }
     const finalReason = reason === '+ Other' ? customReason.trim() : reason;
     if (!name.trim() || !amount || !resolvedDuration || !childId || !resolvedFrequency) {
       showAlert({ title: 'Required fields', message: 'Please add medicine name, amount, frequency and duration.' });
+      return false;
+    }
+    if (!Number.isFinite(Number(amount)) || Number(amount) <= 0 ||
+        !Number.isInteger(resolvedDuration) || resolvedDuration <= 0 ||
+        !Number.isInteger(resolvedFrequency) || resolvedFrequency <= 0) {
+      showAlert({ title: 'Invalid schedule', message: 'Enter a positive amount and whole numbers for days and doses per day.' });
       return false;
     }
     if (!finalReason) {
       showAlert({ title: 'Reason required', message: 'Please type custom reason.' });
       return false;
     }
-    if (times.length !== resolvedFrequency) {
+    if (times.length !== resolvedFrequency || new Set(times).size !== times.length) {
       showAlert({ title: 'Times mismatch', message: 'Please keep one time per daily dose.' });
       return false;
     }
@@ -372,6 +383,7 @@ export default function AddMedicineSheet({ visible, onClose, childId, onSaved, e
             ) : null}
 
             <Text style={styles.label}>Times Per Day</Text>
+            <Text>Schedule time zone: {editingMedicine?.timeZone || getDeviceTimezone() || 'Unavailable'}</Text>
             <View style={styles.wrapRow}>
               {freqOptions.map((f) => (
                 <Chip
@@ -423,7 +435,7 @@ export default function AddMedicineSheet({ visible, onClose, childId, onSaved, e
                 value={new Date(`1970-01-01T${times[pickerIdx]}:00`)}
                 mode="time"
                 onChange={(e, picked) => {
-                  if (!picked) {
+                  if (e.type === 'dismissed' || !picked) {
                     setPickerIdx(-1);
                     return;
                   }

@@ -1,6 +1,7 @@
 package com.babycareplus.feeding
 
 import android.app.*
+import com.babycareplus.ElapsedTimer
 import android.content.Intent
 import android.os.*
 import androidx.core.app.NotificationCompat
@@ -13,15 +14,16 @@ class FeedingService : Service() {
     private val channelId = "feeding_channel"
     private val notifId = 2222
 
-    private var seconds = 0
-    private var paused = false
+    private lateinit var timer: ElapsedTimer
+    private val seconds get() = timer.seconds()
+    private val paused get() = isPaused
     private var job: Job? = null
 
     companion object {
         var sessionId: Int = 0
-        var runningSeconds: Int = 0
-        var isRunning: Boolean = false
-        var isPaused: Boolean = false
+        val runningSeconds: Int get() = if (isRunning) FeedingServiceHolder.service?.seconds ?: 0 else 0
+        @Volatile var isRunning: Boolean = false
+        @Volatile var isPaused: Boolean = false
 
         var reminderMin: Int = 0
         var reminderSent: Boolean = false
@@ -39,6 +41,10 @@ class FeedingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val sId = intent?.getIntExtra("sessionId", 0) ?: 0
         val reminderFromIntent = intent?.getIntExtra("reminderMin", 0) ?: 0
+        if (sId == 0 && job == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (sId != 0) {
             sessionId = sId
         }
@@ -57,6 +63,9 @@ class FeedingService : Service() {
 
     private fun startTimer() {
 
+        timer = ElapsedTimer(SystemClock::elapsedRealtime)
+        isPaused = false
+        isRunning = true
         startForeground(notifId, buildNotification("00:00"))
 
         job = CoroutineScope(Dispatchers.Default).launch {
@@ -64,11 +73,6 @@ class FeedingService : Service() {
                 delay(1000)
 
                 if (paused) continue
-
-                seconds++
-                runningSeconds = seconds
-                isRunning = true
-                isPaused = false
 
                 updateNotification()
 
@@ -101,8 +105,9 @@ class FeedingService : Service() {
     /* ---------------- FORMAT ---------------- */
 
     private fun format(): String {
-        val m = seconds / 60
-        val s = seconds % 60
+        val elapsed = seconds
+        val m = elapsed / 60
+        val s = elapsed % 60
         return String.format("%02d:%02d", m, s)
     }
 
@@ -191,7 +196,8 @@ class FeedingService : Service() {
     /* ---------------- PAUSE ---------------- */
 
     fun pauseTimer() {
-        paused = true
+        if (!isRunning) return
+        timer.pause()
         isPaused = true
         updateNotification()
     }
@@ -199,7 +205,8 @@ class FeedingService : Service() {
     /* ---------------- RESUME ---------------- */
 
     fun resumeTimer() {
-        paused = false
+        if (!isRunning) return
+        timer.resume()
         isPaused = false
         updateNotification()
     }
@@ -210,6 +217,8 @@ class FeedingService : Service() {
         job?.cancel()
         FeedingServiceHolder.service = null
         isRunning = false
+        isPaused = false
+        sessionId = 0
         reminderMin = 0
         reminderSent = false
         longFeedAlertSent = false

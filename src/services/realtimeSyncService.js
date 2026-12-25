@@ -9,7 +9,11 @@ const normalizeBaseUrl = () => String(BASE_URL || '').replace(/\/+$/, '');
 
 export const connectRealtime = (token) => {
   if (!token) return null;
-  if (socket?.connected) return socket;
+  if (socket?.auth?.token === token && socket.connected) return socket;
+  if (socket) {
+    socket.removeAllListeners();
+    socket.disconnect();
+  }
 
   const baseUrl = normalizeBaseUrl();
   if (!baseUrl) return null;
@@ -32,6 +36,10 @@ export const connectRealtime = (token) => {
   socket.on('disconnect', () => {});
 
   socket.on('child:data_changed', (payload) => {
+    if (payload.entity === 'child' || payload.entity === 'member') {
+      eventBus.emit('CHILD_ACCESS_CHANGED', payload);
+      return;
+    }
     eventBus.emit('CHILD_SYNC', payload);
   });
 

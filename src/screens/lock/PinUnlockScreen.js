@@ -44,7 +44,13 @@ export default function PinUnlockScreen() {
   const unlockWithPin = async (inputPin) => {
     if (checking) return;
     setChecking(true);
-    const storedPin = await getPin();
+    const storedPin = await getPin().catch(() => null);
+    if (!storedPin) {
+      showAlert({ title: 'Unable to read PIN', message: 'Please retry or sign in again.' });
+      setChecking(false);
+      setPin('');
+      return;
+    }
 
     if (inputPin === storedPin) {
       setIsUnlocked(true);
@@ -72,8 +78,11 @@ export default function PinUnlockScreen() {
   };
 
   const forgotPin = async () => {
-    await clearAppLock();
-    await logout();
+    try {
+      await clearAppLock();
+    } finally {
+      await logout();
+    }
   };
 
   return (

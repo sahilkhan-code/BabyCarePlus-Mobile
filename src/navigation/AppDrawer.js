@@ -25,7 +25,6 @@ import SettingsScreen from '../screens/settings/SettingsScreen'
 import HistoryScreen from '../screens/History/HistoryScreen'
 import BabyWeekScreen from '../screens/babyWeek/babyWeekScreen'
 import { useAppTheme } from '../context/AppThemeContext';
-import { isViewerForChild } from '../utils/childPermissions';
 
 const Drawer = createDrawerNavigator();
 
@@ -33,10 +32,9 @@ const Drawer = createDrawerNavigator();
 function CustomDrawerContent(props) {
   const { state, navigation } = props;
   const currentRoute = state.routeNames[state.index];
-  const { logout, activeChild } = useContext(AuthContext);
+  const { logout } = useContext(AuthContext);
   const { colors } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const isViewer = activeChild ? isViewerForChild(activeChild) : false;
 
   const DrawerItem = ({ label, icon, routeName }) => {
     const focused = currentRoute === routeName;
@@ -75,7 +73,7 @@ function CustomDrawerContent(props) {
         <DrawerItem label="Home" routeName="Home" icon="home-variant-outline" />
         <DrawerItem label="My Diary" routeName="Notes" icon="notebook-outline" />
         <DrawerItem label="Caretakers & Collaborators" routeName="Caretakers" icon="account-group-outline" />
-        {!isViewer ? <DrawerItem label="Reminders" routeName="Reminders" icon="bell-ring-outline" /> : null}
+        <DrawerItem label="Reminders" routeName="Reminders" icon="bell-ring-outline" />
         <DrawerItem label="Settings" routeName="Settings" icon="cog-outline" />
       </DrawerContentScrollView>
 
@@ -93,7 +91,6 @@ function CustomDrawerContent(props) {
 export default function AppDrawer() {
   const { activeChild } = useContext(AuthContext);
   const { colors } = useAppTheme();
-  const isViewer = activeChild ? isViewerForChild(activeChild) : false;
 
   return (
     <Drawer.Navigator
@@ -120,7 +117,7 @@ export default function AppDrawer() {
 
       {/* NOTES → BACK + MENU */}
       <Drawer.Screen
-        name="Notes"
+        name="Notes" navigationKey={String(activeChild?.id)}
         component={NotesScreen}
         options={{
           header: (props) => (
@@ -130,17 +127,15 @@ export default function AppDrawer() {
       />
 
       {/* REMINDERS → BACK + MENU */}
-      {!isViewer ? (
-        <Drawer.Screen
-          name="Reminders"
-          component={RemindersScreen}
-          options={{
-            header: (props) => (
-              <CustomHeader {...props} title="Reminders" />
-            ),
-          }}
-        />
-      ) : null}
+      <Drawer.Screen
+        name="Reminders"
+        component={RemindersScreen}
+        options={{
+          header: (props) => (
+            <CustomHeader {...props} title="Reminders" />
+          ),
+        }}
+      />
 
 
       {/* CARETAKERS → BACK + MENU */}
@@ -166,7 +161,7 @@ export default function AppDrawer() {
         }}
       />
       <Drawer.Screen
-        name="HistoryScreen"
+        name="HistoryScreen" navigationKey={String(activeChild?.id)}
         component={HistoryScreen}
         options={{
           header: (props) => (
@@ -175,11 +170,11 @@ export default function AppDrawer() {
         }}
       />
       <Drawer.Screen
-        name="BabyWeekScreen"
+        name="BabyWeekScreen" navigationKey={String(activeChild?.id)}
         component={BabyWeekScreen}
         options={{
           header: (props) => (
-            <CustomHeader {...props} title="Profile" />
+            <CustomHeader {...props} title="Baby Week" />
           ),
         }}
       />

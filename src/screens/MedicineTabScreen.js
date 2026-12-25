@@ -31,18 +31,21 @@ function SegmentBar({ summary }) {
   const total = Math.max(1, Number(summary.total || 0));
   const takenPct = ((summary.taken || 0) / total) * 100;
   const missedPct = ((summary.missed || 0) / total) * 100;
-  const upcomingPct = Math.max(0, 100 - takenPct - missedPct);
+  const upcomingPct = ((summary.upcoming || 0) / total) * 100;
+  const skippedPct = ((summary.skipped || 0) / total) * 100;
 
   return (
     <View>
       <View style={styles.segmentTrack}>
         <View style={[styles.seg, { width: `${takenPct}%`, backgroundColor: colors.mint }]} />
         <View style={[styles.seg, { width: `${missedPct}%`, backgroundColor: colors.red }]} />
+        <View style={[styles.seg, { width: `${skippedPct}%`, backgroundColor: colors.orange }]} />
         <View style={[styles.seg, { width: `${upcomingPct}%`, backgroundColor: colors.border }]} />
       </View>
       <View style={styles.legendRow}>
         <Text style={[styles.legendItem, { color: colors.mintDark }]}>{summary.taken || 0} Taken</Text>
         <Text style={[styles.legendItem, { color: colors.red }]}>{summary.missed || 0} Missed</Text>
+        <Text style={[styles.legendItem, { color: colors.orange }]}>{summary.skipped || 0} Skipped</Text>
         <Text style={[styles.legendItem, { color: colors.t3 }]}>{summary.upcoming || 0} Upcoming</Text>
       </View>
     </View>
@@ -349,6 +352,7 @@ const styles = StyleSheet.create({
     height: hp(5),
   },
   legendRow: {
+    flexWrap: 'wrap',
     marginTop: hp(6),
     flexDirection: 'row',
     alignItems: 'center',

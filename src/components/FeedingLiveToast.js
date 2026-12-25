@@ -1,3 +1,6 @@
+import API from '../api';
+import { finishTimer } from '../services/finishTimer';
+import eventBus from '../utils/eventBus';
 import React, { useCallback, useContext, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, AppState } from 'react-native';
 import { FeedRunningContext } from '../context/FeedRunningContext';
@@ -8,7 +11,7 @@ import { hp, wp } from '../components/Common/HeightWidthRation';
 
 const { FeedingModule } = NativeModules;
 
-export default function FeedingLiveToast({ navigation }) {
+export default function FeedingLiveToast({ navigation, childId }) {
 
     const {
         running,
@@ -17,6 +20,7 @@ export default function FeedingLiveToast({ navigation }) {
         setSeconds,
         paused,
         setPaused,
+        sessionId,
         setSessionId,
     } = useContext(FeedRunningContext);
 
@@ -69,7 +73,7 @@ export default function FeedingLiveToast({ navigation }) {
 
             <TouchableOpacity
                 style={{ flex: 1 }}
-                onPress={() => navigation?.navigate?.('Home')}
+                onPress={() => navigation.navigate('App', { screen: 'Home', params: { screen: 'Dashboard' } })}
             >
                 <Text style={styles.text}>
                     🍼 {paused ? 'Paused' : 'Feeding'} • {m}:{s}
@@ -99,10 +103,13 @@ export default function FeedingLiveToast({ navigation }) {
 
             {/* STOP */}
             <TouchableOpacity
-                onPress={() => {
-                    FeedingModule.stop();
-                    setRunning(false);
-                    setSeconds(0);
+                onPress={async () => {
+                    if (await finishTimer(FeedingModule, API.feeding, sessionId, childId)) {
+                        setRunning(false);
+                        setSeconds(0);
+                        setSessionId(null);
+                        eventBus.emit('CHILD_SYNC', { childId });
+                    }
                 }}
             >
                 <Text style={styles.stop}>STOP</Text>

@@ -3,6 +3,7 @@ import {
   View,
   Text,
   FlatList,
+  ScrollView,
   TouchableOpacity,
   Modal,
   ActivityIndicator,
@@ -14,8 +15,11 @@ import {
 } from 'react-native';
 
 
+import { canEditChildData } from '../../utils/childPermissions';
 import { AuthContext } from '../../context/AuthContext';
+import { deleteRecords } from '../../utils/deleteRecords';
 import API from '../../api';
+import eventBus from '../../utils/eventBus';
 import AppInput from '../../components/Common/AppInput';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import { CustomActions } from '../../components/Common/customActions';
@@ -70,6 +74,8 @@ export default function NotesScreen() {
 
   useEffect(() => {
     fetchNotes();
+    eventBus.on('OFFLINE_SYNCED', fetchNotes);
+    return () => eventBus.off('OFFLINE_SYNCED', fetchNotes);
   }, [fetchNotes]);
 
   /* ---------------- ADD / EDIT NOTE ---------------- */
@@ -79,6 +85,10 @@ export default function NotesScreen() {
       return;
     }
 
+    if (title.trim().length > 120 || content.trim().length > 5000) {
+      showAlert({ title: 'Note too long', message: 'Use up to 120 characters for the title and 5000 for the content.' });
+      return;
+    }
     try {
       let res;
       if (mode === 'EDIT' && editingId) {
@@ -92,9 +102,9 @@ export default function NotesScreen() {
         });
       }
 
-      if (res.success) {
+      if (res.success || res.queued) {
         resetModal();
-        fetchNotes();
+        if (!res.queued) fetchNotes();
       } else {
         showAlert({ title: 'Error', message: res.error || 'Failed to save note' });
       }
@@ -111,10 +121,7 @@ export default function NotesScreen() {
       isConfirmation: true,
       confirmText: 'Delete',
       cancelText: 'Cancel',
-      onConfirm: async () => {
-        await API.notes.delete(id);
-        fetchNotes();
-      },
+      onConfirm: () => removeRows([id]),
     });
   };
 
@@ -134,6 +141,17 @@ export default function NotesScreen() {
     setSelectedIds([]);
   };
 
+  const removeRows = async ids => {
+    const { removed, failed } = await deleteRecords(ids, API.notes.delete);
+    setNotes(rows => rows.filter(row => !removed.includes(row.id)));
+    if (failed.length) {
+      if (selectionMode) setSelectedIds(failed);
+      showAlert({ title: 'Delete failed', message: failed.length + ' record(s) could not be removed. Please retry.' });
+    } else {
+      cancelSelection();
+    }
+  };
+
   const deleteSelectedNotes = () => {
     if (!selectedIds.length) return;
 
@@ -143,11 +161,7 @@ export default function NotesScreen() {
       isConfirmation: true,
       confirmText: 'Delete',
       cancelText: 'Cancel',
-      onConfirm: async () => {
-        await Promise.all(selectedIds.map((id) => API.notes.delete(id)));
-        cancelSelection();
-        fetchNotes();
-      },
+      onConfirm: () => removeRows(selectedIds),
     });
   };
 
@@ -220,7 +234,7 @@ export default function NotesScreen() {
               delayLongPress={300}
               onPress={() => {
                 if (selectionMode) {
-                  toggleSelect(item.id);
+                  if (item.userId === user?.id) toggleSelect(item.id);
                 } else {
                   setTitle(item.title);
                   setContent(item.content);
@@ -230,9 +244,9 @@ export default function NotesScreen() {
               }}
               onLongPress={() => {
                 if (selectionMode) {
-                  toggleSelect(item.id);
+                  if (item.userId === user?.id) toggleSelect(item.id);
                 } else {
-                  startSelection(item);
+                  if (item.userId === user?.id) startSelection(item);
                 }
               }}
               style={[
@@ -249,6 +263,12 @@ export default function NotesScreen() {
                 <Text style={styles.noteMetaText}>
                   {item.isShared ? `Shared with ${item.child?.name || 'caregivers'}` : 'Private note'}
                 </Text>
+                {!selectionMode && item.userId === user?.id ? (
+                  <TouchableOpacity accessibilityRole="button" accessibilityLabel="Note actions"
+                    onPress={() => { setSelectedNote(item); setActionsVisible(true); }}>
+                    <Text style={styles.noteMetaText}>Actions</Text>
+                  </TouchableOpacity>
+                ) : null}
                 {item.userId !== user?.id ? (
                   <Text style={styles.noteMetaText}>By {item.user?.name || 'Caregiver'}</Text>
                 ) : null}
@@ -266,7 +286,7 @@ export default function NotesScreen() {
       {loading && notes.length > 0 && <ActivityIndicator />}
 
       {/* ---------------- ADD / EDIT MODAL ---------------- */}
-      <Modal visible={modalVisible} transparent animationType="fade">
+      <Modal visible={modalVisible} onRequestClose={resetModal} transparent animationType="fade">
         <View style={modalStyles.overlay}>
           <View style={modalStyles.modal}>
             <Text style={modalStyles.title}>
@@ -294,7 +314,7 @@ export default function NotesScreen() {
               style={styles.noteContentInput}
             />
 
-            {activeChild?.id ? (
+            {activeChild?.id && canEditChildData(activeChild) && (mode !== 'EDIT' || selectedNote?.childId === activeChild.id) ? (
               <View style={styles.shareRow}>
                 <View style={styles.shareCopy}>
                   <Text style={styles.shareTitle}>Share with caregivers</Text>
@@ -327,7 +347,7 @@ export default function NotesScreen() {
       </Modal>
 
       {/* ---------------- READ MODAL ---------------- */}
-      <Modal visible={readVisible} animationType="slide">
+      <Modal visible={readVisible} animationType="slide" onRequestClose={() => setReadVisible(false)}>
         <View style={readStyles.container}>
           <View style={readStyles.header}>
             <Text style={readStyles.headerReadTitle}> Read Note </Text>
@@ -343,9 +363,9 @@ export default function NotesScreen() {
             <Text style={readStyles.readMeta}>{isShared ? 'Shared note' : 'Private note'}</Text>
           </View>
 
-          <View style={readStyles.contentContainer}>
+          <ScrollView contentContainerStyle={readStyles.contentContainer}>
             <Text style={readStyles.readContent}>{content}</Text>
-          </View>
+          </ScrollView>
         </View>
       </Modal>
 
@@ -647,7 +667,7 @@ const createReadStyles = (colors) => StyleSheet.create({
   },
 
   contentContainer: {
-    flex: 1,
+    flexGrow: 1,
     padding: hp(16),
   },
 

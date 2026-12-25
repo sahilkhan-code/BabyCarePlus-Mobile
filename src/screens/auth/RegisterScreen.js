@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -41,6 +41,11 @@ export default function RegisterScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   const [isSuccessVisible, setIsSuccessVisible] = useState(false);
+  useEffect(() => {
+    if (!isSuccessVisible) return;
+    const timer = setTimeout(() => navigation.replace('Login'), 2000);
+    return () => clearTimeout(timer);
+  }, [isSuccessVisible, navigation]);
   const [successTitle, setSuccessTitle] = useState('');
 
   /* ---------------- PICK IMAGE ---------------- */
@@ -65,7 +70,7 @@ export default function RegisterScreen() {
 
   /* ---------------- REGISTER ---------------- */
   const handleRegister = async () => {
-    if (submitting) return;
+    if (submitting || isSuccessVisible) return;
     const safeName = normalizeText(name, 60);
     const safeEmail = normalizeEmail(email);
     const passwordError = validatePassword(password);
@@ -114,11 +119,6 @@ export default function RegisterScreen() {
       setIsSuccessVisible(true);
       setSuccessTitle(res?.data?.message || 'Account created successfully.');
       analyticsEvents.registerSuccess();
-
-      setTimeout(() => {
-        setIsSuccessVisible(false);
-        navigation.replace('Login');
-      }, 2000);
 
       clearInputs();
     } catch (err) {
@@ -234,7 +234,7 @@ export default function RegisterScreen() {
       <SuccessModal
         visible={isSuccessVisible}
         title={successTitle}
-        onClose={() => setIsSuccessVisible(false)}
+        onClose={() => navigation.replace('Login')}
       />
 
     </KeyboardAvoidingView>

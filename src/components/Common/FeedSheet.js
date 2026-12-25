@@ -1,4 +1,5 @@
-import React, { useContext, useEffect, useMemo, useState } from 'react';
+import { finishTimer } from '../../services/finishTimer';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dimensions,
   Image,
@@ -139,51 +140,49 @@ export default function FeedSheet({ visible, onClose, onSave }) {
   }, [running]);
 
   useEffect(() => {
-    if (!visible || !activeChild) return;
+    if (!visible || !activeChild?.id) return;
 
+    let cancelled = false;
     const restore = async () => {
-      try {
-        const native = await FeedingModule.getCurrentTimer();
-        if (native?.running) {
-          const restoredSeconds = Number(native.seconds || 0);
-          const restoredPaused = Boolean(native.paused);
-
-          setRunning(true);
-          setPaused(restoredPaused);
-          setSeconds(restoredSeconds);
-          setStartEpochMs(Date.now() - restoredSeconds * 1000);
-          setPausedAtMs(restoredPaused ? Date.now() : null);
-        }
-
-        const res = await API.feeding.getActive(activeChild.id);
-        const activeSession = res?.data?.data;
-        if (activeSession) {
-          setSessionId(activeSession.id);
-          const restoredSide = activeSession.sideStarted || 'LEFT';
-          setCurrentSide(restoredSide);
-          setFeedType('Nursing');
-
-          const restoredSeconds = Number(native?.seconds || 0);
-          if (restoredSide === 'LEFT') {
-            setLeftSecondsBase(restoredSeconds);
-            setRightSecondsBase(0);
-          } else {
-            setLeftSecondsBase(0);
-            setRightSecondsBase(restoredSeconds);
-          }
-
-          if (native?.running && !native?.paused) {
-            setSideAnchorMs(Date.now());
-          } else {
-            setSideAnchorMs(null);
-          }
-        }
-      } catch (e) {
+      const [native, res] = await Promise.all([
+        FeedingModule.getCurrentTimer(),
+        API.feeding.getActive(activeChild.id),
+      ]);
+      if (cancelled || !res.success) return;
+      const active = res.data?.data;
+      if (native?.running && (active?.feedType !== 'BREASTFEEDING' || native.sessionId !== active.id)) {
+        showAlert({ title: 'Nursing timer in use', message: 'Check the selected child and active timer.' });
+        return;
       }
+      if (!native?.running) {
+        setLeftSecondsBase(0);
+        setRightSecondsBase(0);
+        setSideAnchorMs(null);
+        setRunning(false);
+        setSeconds(0);
+        setSessionId(null);
+        return;
+      }
+
+      const elapsed = Number(native.seconds || 0);
+      const side = active.sideStarted || 'LEFT';
+      setRunning(true);
+      setPaused(Boolean(native.paused));
+      setSeconds(elapsed);
+      setStartEpochMs(Date.now() - elapsed * 1000);
+      setPausedAtMs(native.paused ? Date.now() : null);
+      setPausedDurationMs(0);
+      setSessionId(active.id);
+      setCurrentSide(side);
+      setFeedType('Nursing');
+      setLeftSecondsBase(side === 'LEFT' ? elapsed : 0);
+      setRightSecondsBase(side === 'RIGHT' ? elapsed : 0);
+      setSideAnchorMs(native.paused ? null : Date.now());
     };
 
-    restore();
-  }, [visible, activeChild, setPaused, setPausedAtMs, setRunning, setSeconds, setSessionId, setStartEpochMs]);
+    restore().catch(() => {});
+    return () => { cancelled = true; };
+  }, [visible, activeChild?.id, setPaused, setPausedAtMs, setPausedDurationMs, setRunning, setSeconds, setSessionId, setStartEpochMs]);
 
   useEffect(() => {
     if (!running) return;
@@ -265,7 +264,27 @@ export default function FeedSheet({ visible, onClose, onSave }) {
     setSideAnchorMs(Date.now());
   };
 
-  const startNursing = async (selectedSide) => {
+  const starting = useRef(false);
+  const startNursing = async selectedSide => {
+    if (starting.current) return;
+    starting.current = true;
+    try {
+      const native = await FeedingModule?.getCurrentTimer();
+      if (!native || native.running) {
+        showAlert({ title: 'Check nursing timer', message: native?.running
+          ? 'A timer is already running. Check the selected child before starting another.'
+          : 'The device timer is unavailable. Use manual entry in History.' });
+        return;
+      }
+      await beginNursing(selectedSide);
+    } catch {
+      showAlert({ title: 'Could not start timer', message: 'Check the active session before retrying.' });
+    } finally {
+      starting.current = false;
+    }
+  };
+
+  const beginNursing = async selectedSide => {
     const side = selectedSide || currentSide;
 
     const res = await API.feeding.start({
@@ -274,7 +293,10 @@ export default function FeedSheet({ visible, onClose, onSave }) {
       sideStarted: side,
     });
 
-    if (!res.success) return;
+    if (!res.success) {
+      showAlert({ title: 'Could not start feed', message: res.error });
+      return;
+    }
 
     const id = res.data?.data?.id;
     setSessionId(id);
@@ -380,7 +402,7 @@ export default function FeedSheet({ visible, onClose, onSave }) {
 
   const saveBottle = async () => {
     const amountMl = Number(amount);
-    if (!amountMl || amountMl <= 0) {
+    if (!Number.isSafeInteger(amountMl) || amountMl <= 0) {
       showAlert({ title: 'Amount required', message: 'Please add bottle amount in ml.' });
       return;
     }
@@ -394,6 +416,10 @@ export default function FeedSheet({ visible, onClose, onSave }) {
     };
 
     const res = await API.feeding.manualAdd(payload);
+    if (!res.success && !res.queued) {
+      showAlert({ title: 'Could not save feed', message: res.error || 'Please try again.' });
+      return;
+    }
     if (res.success && onSave) {
       onSave(res.data?.data || payload);
     }
@@ -428,6 +454,10 @@ export default function FeedSheet({ visible, onClose, onSave }) {
     };
 
     const res = await API.feeding.manualAdd(payload);
+    if (!res.success && !res.queued) {
+      showAlert({ title: 'Could not save feed', message: res.error || 'Please try again.' });
+      return;
+    }
     if (res.success && onSave) {
       onSave(res.data?.data || payload);
     }
@@ -463,24 +493,23 @@ export default function FeedSheet({ visible, onClose, onSave }) {
     setCustomFoods((prev) => prev.filter((x) => x.toLowerCase() !== foodLabel.toLowerCase()));
   };
 
-  const saveNursing = async () => {
+  const saveNursing = async (close = true) => {
     if (!sessionId) return;
 
-    captureCurrentSideElapsed();
-
+    const native = await FeedingModule.getCurrentTimer().catch(() => null);
+    if (native?.running && native.sessionId !== sessionId) {
+      showAlert({ title: 'Timer changed', message: 'Reopen the feed tracker to check the active session.' });
+      return;
+    }
     const now = paused && pausedAtMs ? pausedAtMs : Date.now();
-    const finalDurationSec = startEpochMs
+    const elapsed = startEpochMs
       ? Math.floor((now - startEpochMs - (pausedDurationMs || 0)) / 1000)
       : totalSecondsLive;
-
-    const finalSplit = sideAnchorMs && running && !paused
-      ? appendSeconds(
-        leftSecondsBase,
-        rightSecondsBase,
-        currentSide,
-        Math.floor((Date.now() - sideAnchorMs) / 1000),
-      )
-      : { leftSec: leftSecondsBase, rightSec: rightSecondsBase };
+    const finalDurationSec = native?.running ? native.seconds : Math.max(0, elapsed);
+    const otherSeconds = Math.min(finalDurationSec, currentSide === 'LEFT' ? rightSecondsBase : leftSecondsBase);
+    const finalSplit = currentSide === 'LEFT'
+      ? { leftSec: finalDurationSec - otherSeconds, rightSec: otherSeconds }
+      : { leftSec: otherSeconds, rightSec: finalDurationSec - otherSeconds };
 
     const sideNote = `Nursing split - Left: ${formatClock(finalSplit.leftSec)}, Right: ${formatClock(
       finalSplit.rightSec,
@@ -489,19 +518,25 @@ export default function FeedSheet({ visible, onClose, onSave }) {
 
     const payload = {
       sessionId,
+      childId: activeChild.id,
       durationSec: Math.max(0, finalDurationSec),
       note: mergedNote,
       sideEnded: currentSide,
     };
 
     const res = await API.feeding.stop(payload);
-    if (res.success && onSave) {
+    if (!res.success) {
+      showAlert({ title: 'Could not save feed', message: res.error });
+      return;
+    }
+    if (onSave) {
       onSave(res.data?.data || payload);
     }
 
     FeedingModule.stop();
     resetAll();
-    onClose();
+    if (close) onClose();
+    return true;
   };
 
   const saveFeed = async () => {
@@ -541,7 +576,8 @@ export default function FeedSheet({ visible, onClose, onSave }) {
               label={type}
               active={feedType === type}
               onPress={() => {
-                if (running && feedType === 'Nursing' && type !== 'Nursing') {
+                if (feedType === type) return;
+                if (running && feedType === 'Nursing') {
                   showAlert({
                     title: 'Nursing in progress',
                     message: 'Stop current nursing first?',
@@ -549,8 +585,7 @@ export default function FeedSheet({ visible, onClose, onSave }) {
                     confirmText: 'Stop & switch',
                     cancelText: 'Cancel',
                     onConfirm: async () => {
-                      await saveNursing();
-                      setFeedType(type);
+                      if (await saveNursing(false)) setFeedType(type);
                     },
                   });
                   return;
@@ -776,7 +811,18 @@ export default function FeedSheet({ visible, onClose, onSave }) {
             style={styles.cancelBtn}
             onPress={() => {
               if (running && feedType === 'Nursing') {
-                FeedingModule.stop();
+                showAlert({
+                  title: 'Discard this feed?', message: 'This will remove the unfinished session.',
+                  isConfirmation: true, confirmText: 'Discard', cancelText: 'Keep running',
+                  onConfirm: async () => {
+                    if (await finishTimer(FeedingModule, API.feeding, sessionId, activeChild.id, true)) {
+                      resetAll();
+                      onClose();
+                      onSave?.();
+                    }
+                  },
+                });
+                return;
               }
               resetAll();
               onClose();

@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useRef, useState } from 'react';
 import {
   FlatList,
   RefreshControl,
@@ -13,6 +13,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import moment from 'moment';
 import { AuthContext } from '../context/AuthContext';
 import { showAlert } from '../context/AlertContext';
+import { canEditChildData } from '../utils/childPermissions';
 import medicineApi from '../api/medicineApi';
 import { colors, radius } from '../constants/medicineColors';
 import fonts from '../theme/fonts';
@@ -27,60 +28,57 @@ const statusColors = {
 
 const statusFilters = ['ALL', 'TAKEN', 'MISSED', 'UPCOMING', 'SKIPPED'];
 
-const resolveMedicineId = (item) =>
-  String(
-    item?.medicineId ||
-      item?.medicine?.id ||
-      item?.dose?.medicineId ||
-      ''
-  );
-
 export default function MedicineHistoryScreen({ route }) {
   const { user, activeChild } = useContext(AuthContext);
   const routeMedicineId = route?.params?.medicineId || '';
-  const [items, setItems] = useState([]);
+  const canEdit = canEditChildData(activeChild);
+  const [filtered, setItems] = useState([]);
+  const [nextPage, setNextPage] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const request = useRef(0);
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [editingId, setEditingId] = useState('');
   const [draftNote, setDraftNote] = useState('');
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (page = 1) => {
     if (!activeChild?.id) return;
+    const id = ++request.current;
     setLoading(true);
     try {
-      const res = await medicineApi.getHistory(activeChild.id, 1, 200);
+      const res = await medicineApi.getHistory(activeChild.id, page, statusFilter, routeMedicineId);
+      if (id !== request.current) return;
       if (res?.success) {
-        setItems(res?.data?.data?.items || []);
+        const data = res.data.data;
+        setItems(previous => page === 1 ? data.items : [...previous, ...data.items]);
+        setNextPage(page < data.totalPages ? page + 1 : null);
       } else {
         showAlert({ title: 'History Error', message: res?.error || 'Failed to load medicine history.' });
       }
     } finally {
-      setLoading(false);
+      if (id === request.current) setLoading(false);
     }
-  }, [activeChild?.id]);
+  }, [activeChild?.id, statusFilter, routeMedicineId]);
 
   useFocusEffect(
     useCallback(() => {
+      setItems([]);
+      setNextPage(null);
+      setEditingId('');
       load();
+      return () => { request.current += 1; };
     }, [load])
   );
 
-  const filtered = useMemo(() => {
-    return items.filter((item) => {
-      const matchMedicine = routeMedicineId ? resolveMedicineId(item) === String(routeMedicineId) : true;
-      const matchStatus = statusFilter === 'ALL' ? true : item?.status === statusFilter;
-      return matchMedicine && matchStatus;
-    });
-  }, [items, routeMedicineId, statusFilter]);
-
   const applyStatus = async (item, nextStatus) => {
-    const payload = { status: nextStatus };
+    const payload = { status: nextStatus, expectedStatus: item.status, expectedScheduledAt: item.scheduledAt };
     if (nextStatus === 'TAKEN') {
       payload.givenAt = new Date().toISOString();
       payload.givenBy = user?.name || 'Caregiver';
     }
     const res = await medicineApi.updateDose(item.id, payload);
     if (!res?.success) {
+      if (res?.status === 409) load();
       showAlert({ title: 'Update Failed', message: res?.error || 'Unable to update status.' });
       return;
     }
@@ -88,10 +86,11 @@ export default function MedicineHistoryScreen({ route }) {
   };
 
   const saveNote = async (item) => {
+    if (!canEdit || saving) return;
+    setSaving(true);
     const res = await medicineApi.updateDose(item.id, {
-      status: item.status,
       notes: draftNote.trim() || null,
-    });
+    }).finally(() => setSaving(false));
     if (!res?.success) {
       showAlert({ title: 'Update Failed', message: res?.error || 'Unable to save note.' });
       return;
@@ -150,7 +149,7 @@ export default function MedicineHistoryScreen({ route }) {
           {item?.givenBy ? <Text style={styles.metaText}>Given by: {item.givenBy}</Text> : null}
           {item?.notes ? <Text style={styles.noteText}>Note: {item.notes}</Text> : null}
 
-          <View style={styles.actionRow}>
+          {canEdit ? <View style={styles.actionRow}>
             <TouchableOpacity style={styles.btn} onPress={() => applyStatus(item, 'TAKEN')}>
               <Text style={styles.btnText}>Mark Taken</Text>
             </TouchableOpacity>
@@ -169,9 +168,9 @@ export default function MedicineHistoryScreen({ route }) {
             <TouchableOpacity style={styles.btnDanger} onPress={() => deleteItem(item)}>
               <Text style={styles.btnDangerText}>Delete</Text>
             </TouchableOpacity>
-          </View>
+          </View> : null}
 
-          {editingId === item.id ? (
+          {canEdit && editingId === item.id ? (
             <View style={styles.noteEditor}>
               <TextInput
                 style={styles.noteInput}
@@ -184,7 +183,7 @@ export default function MedicineHistoryScreen({ route }) {
                 <TouchableOpacity style={styles.noteSecondaryBtn} onPress={() => setEditingId('')}>
                   <Text style={styles.noteSecondaryText}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.notePrimaryBtn} onPress={() => saveNote(item)}>
+                <TouchableOpacity style={styles.notePrimaryBtn} disabled={saving} onPress={() => saveNote(item)}>
                   <Text style={styles.notePrimaryText}>Save</Text>
                 </TouchableOpacity>
               </View>
@@ -227,10 +226,16 @@ export default function MedicineHistoryScreen({ route }) {
       <FlatList
         contentContainerStyle={styles.list}
         data={filtered}
+        keyboardShouldPersistTaps="handled"
+        ListFooterComponent={nextPage ? (
+          <TouchableOpacity disabled={loading} onPress={() => load(nextPage)} style={styles.btn}>
+            <Text style={styles.btnText}>Load more</Text>
+          </TouchableOpacity>
+        ) : null}
         keyExtractor={(it) => String(it.id)}
         renderItem={renderItem}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
-        ListEmptyComponent={<Text style={styles.empty}>No medicine history found for this filter.</Text>}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load()} />}
+        ListEmptyComponent={loading ? null : <Text style={styles.empty}>No medicine history found for this filter.</Text>}
       />
     </SafeAreaView>
   );

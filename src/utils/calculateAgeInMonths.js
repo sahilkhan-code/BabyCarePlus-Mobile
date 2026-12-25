@@ -1,11 +1,10 @@
 import { parseDateOfBirth } from './parseDateOfBirth';
 
-export function calculateAgeInMonths(dateOfBirth) {
-  if (!dateOfBirth) return 0;
-
-  const dob = parseDateOfBirth(dateOfBirth);
-  if (!dob) return 0;
-  const now = new Date();
+export function calculateAgeInMonths(dateOfBirth, measuredAt) {
+  const calendarDate = value => typeof value === 'string' ? value.slice(0, 10) : value;
+  const dob = parseDateOfBirth(calendarDate(dateOfBirth));
+  const now = parseDateOfBirth(calendarDate(measuredAt));
+  if (!dob || !now || now < dob) return null;
 
   let months =
     (now.getFullYear() - dob.getFullYear()) * 12 +

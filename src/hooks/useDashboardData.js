@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import API from '../api';
 
 export default function useDashboardData(childId) {
@@ -15,7 +15,9 @@ export default function useDashboardData(childId) {
     hasLoaded: false,
   });
 
+  const request = useRef(0);
   const fetchAll = useCallback(async () => {
+    const id = ++request.current;
     if (!childId) return;
 
     // Only show loading indicator (skeleton) if we haven't loaded data yet
@@ -24,7 +26,7 @@ export default function useDashboardData(childId) {
     try {
       const res = await API.dashboard.get(childId);
 
-      console.log('Dashboard data fetched:', res);
+      if (id !== request.current) return;
 
       if (res?.success) {
         setData({
@@ -36,6 +38,7 @@ export default function useDashboardData(childId) {
         setData(p => ({ ...p, loading: false }));
       }
     } catch (e) {
+      if (id !== request.current) return;
       setData(p => ({ ...p, loading: false }));
     }
   }, [childId]);

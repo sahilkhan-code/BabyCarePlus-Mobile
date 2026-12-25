@@ -82,7 +82,7 @@ export default function MedicineCard({ medicine, onGive, onTimeline, onLongPress
             </View>
 
             <View style={styles.rightCol}>
-              {metrics.showGive ? (
+              {metrics.showGive && onGive ? (
                 <TouchableOpacity
                   style={[styles.giveBtn, metrics.hasMissed && styles.giveBtnMissed]}
                   onPress={() => metrics.nextDose && onGive && onGive(metrics.nextDose, medicine)}
@@ -90,14 +90,17 @@ export default function MedicineCard({ medicine, onGive, onTimeline, onLongPress
                   <Text style={styles.giveBtnText}>Give -&gt;</Text>
                 </TouchableOpacity>
               ) : (
-                <Text style={styles.done}>Done</Text>
+                <Text style={styles.done}>
+                  {metrics.hasMissed ? 'Missed' : metrics.allDone ? 'Done' : metrics.nextDose ? 'Upcoming' : 'No doses today'}
+                </Text>
               )}
-              <TouchableOpacity style={styles.timelineBtn} onPress={() => onTimeline && onTimeline(medicine)}>
-                <Icon name="timeline-outline" size={wp(12)} color={colors.blue} />
-                <Text style={styles.timelineText}>Full timeline</Text>
-              </TouchableOpacity>
             </View>
           </View>
+
+          <TouchableOpacity style={styles.timelineBtn} onPress={() => onTimeline && onTimeline(medicine)}>
+            <Icon name="timeline-outline" size={wp(12)} color={colors.blue} />
+            <Text style={styles.timelineText}>Full timeline</Text>
+          </TouchableOpacity>
 
           <View style={styles.progressWrap}>
             <Text style={styles.progressTitle}>Course progress</Text>
@@ -214,6 +217,7 @@ const styles = StyleSheet.create({
     fontSize: fonts.size.font12,
   },
   timelineBtn: {
+    alignSelf: 'flex-start',
     marginTop: hp(6),
     flexDirection: 'row',
     alignItems: 'center',

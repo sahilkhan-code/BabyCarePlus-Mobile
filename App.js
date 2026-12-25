@@ -81,6 +81,10 @@ const navigateFromNotification = (payload = {}) => {
       return;
     case 'reminder_medicine':
     case 'reminder_medicine_missed':
+      if (!data.childId || !data.doseId) {
+        showAlert({ title: 'Dose unavailable', message: 'Check the medicine schedule before logging a dose.' });
+        return;
+      }
       navigationRef.navigate('GiveDose', {
         doseId: data?.doseId || null,
         childId: data?.childId || null,
@@ -104,6 +108,10 @@ function AppWithModals() {
   const { alert, handleConfirm, handleCancel } = useAlert();
   const { user, token, isUnlocked, activeChild, switchChild } = useContext(AuthContext);
   const { colors, isDark } = useAppTheme();
+  const childSelection = useRef({ activeChild, switchChild });
+  useEffect(() => {
+    childSelection.current = { activeChild, switchChild };
+  }, [activeChild, switchChild]);
   const lastScreenName = useRef('');
   const appStateRef = useRef(AppState.currentState);
 
@@ -187,23 +195,33 @@ function AppWithModals() {
   useEffect(() => {
     if (!token || !isUnlocked) return;
 
-    let unsubscribeFirebase = null;
-    const unsubscribeNotifee = registerPushListeners((notification) => {
-      navigateFromNotification(notification);
-    });
-
-    const setup = async () => {
-      unsubscribeFirebase = await initFirebaseMessaging((remoteMessage) => {
-        navigateFromNotification(remoteMessage);
-      });
-    };
-
-    setup();
-
-    return () => {
-      if (unsubscribeFirebase) {
-        unsubscribeFirebase();
+    let disposed = false;
+    let request = 0;
+    const open = async notification => {
+      if (disposed) return;
+      const id = ++request;
+      const childId = notification?.data?.childId;
+      try {
+        if (childId && String(childSelection.current.activeChild?.id) !== String(childId)) {
+          const result = await API.children.list();
+          if (disposed || id !== request) return;
+          const child = result.success && result.data.find(row => String(row.id) === String(childId));
+          if (!child) {
+            showAlert({ title: 'Cannot open notification', message: result.error || 'This child is unavailable.' });
+            return;
+          }
+          await childSelection.current.switchChild(child);
+        }
+        if (!disposed && id === request) navigateFromNotification(notification);
+      } catch {
+        showAlert({ title: 'Cannot open notification', message: 'Please check the selected child and try again.' });
       }
+    };
+    const unsubscribeNotifee = registerPushListeners(open);
+    const firebase = initFirebaseMessaging(open);
+    return () => {
+      disposed = true;
+      firebase.then(unsubscribe => unsubscribe?.());
       unsubscribeNotifee();
     };
   }, [token, isUnlocked]);
@@ -323,8 +341,12 @@ function AppWithModals() {
         <ConnectivityToast />
       </ConnectivityProvider>
 
-      <FeedingLiveToast />
-      <SleepLiveToast />
+      {token && isUnlocked && activeChild?.id != null ? (
+        <>
+          <FeedingLiveToast navigation={navigationRef} childId={activeChild.id} />
+          <SleepLiveToast navigation={navigationRef} childId={activeChild.id} />
+        </>
+      ) : null}
 
       <GlobalLoader visible={loading} message={message} />
 
@@ -391,7 +413,7 @@ export default function App() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider> {/* ⭐ THIS FIXES YOUR ERROR */}
+      <SafeAreaProvider>
         <AppErrorBoundary>
           <Provider store={store}>
             <AuthProvider>

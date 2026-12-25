@@ -13,7 +13,7 @@ export default function VaccineCard({
   selected = false,
 }) {
   const today = moment().startOf('day');
-  const due = moment(item.dueDate).startOf('day');
+  const due = moment(item.dueDate.slice(0, 10), 'YYYY-MM-DD');
   const isTaken = item.status === 'TAKEN';
 
   let statusText = 'Upcoming';
@@ -22,6 +22,8 @@ export default function VaccineCard({
   if (isTaken) {
     statusText = 'Taken';
     statusColor = colors.green;
+  } else if (item.status === 'SKIPPED') {
+    statusText = 'Skipped';
   } else if (due.isBefore(today, 'day')) {
     statusText = 'Overdue';
     statusColor = colors.errorColor;
@@ -72,7 +74,7 @@ export default function VaccineCard({
 
       <Text style={{ fontFamily: fonts.type.regular, fontSize: fonts.size.font12, color: colors.slate700 }}>
         <Text style={{ fontFamily: fonts.type.bold }}>Due Date: </Text>
-        {moment(item.dueDate).format('DD MMM YYYY')}
+        {due.format('DD MMM YYYY')}
       </Text>
 
       <Text style={{ color: statusColor, marginTop: hp(2), fontFamily: fonts.type.regular, fontSize: fonts.size.font12 }}>

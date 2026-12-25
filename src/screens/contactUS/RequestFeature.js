@@ -25,14 +25,19 @@ export default function FeatureRequestModal({ visible, onClose }) {
 
     useEffect(() => {
         if (visible) {
-            setTimeout(() => {
+            const timer = setTimeout(() => {
                 inputRef.current?.focus();
             }, 350);
+            return () => clearTimeout(timer);
         }
     }, [visible]);
 
     const submit = async () => {
         if (submitting) return;
+        if (feature.trim().length > 2000) {
+            showAlert({ title: 'Text too long', message: 'Use up to 2000 characters for the description.' });
+            return;
+        }
         if (!feature.trim()) {
             showAlert({ title: 'Validation', message: 'Please describe your feature idea' });
             return;
@@ -49,7 +54,8 @@ export default function FeatureRequestModal({ visible, onClose }) {
             setSubmitting(false);
 
             if (res.success) {
-                showAlert({ title: 'Success', message: 'Feature request submitted. Thank you for your feedback!' });
+                const ticket = res.data?.data?.ticketNumber;
+                showAlert({ title: 'Success', message: ticket ? 'Request received. Ticket ' + ticket : 'Request received.' });
                 resetAndClose();
             } else {
                 showAlert({ title: 'Error', message: res.error || 'Failed to submit request' });
@@ -73,7 +79,7 @@ export default function FeatureRequestModal({ visible, onClose }) {
     ];
 
     return (
-        <Modal visible={visible} transparent animationType="slide">
+        <Modal visible={visible} onRequestClose={resetAndClose} transparent animationType="slide">
             <View style={styles.backdrop}>
                 <View style={styles.sheet}>
 

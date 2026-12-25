@@ -16,7 +16,7 @@ const API = {
         },
       }),
 
-    logout: () => post(API_URL.logout),
+    logout: pushToken => post(API_URL.logout, { pushToken }, { timeout: 5000, hideLoader: true }),
 
     googleLogin: (data) => post('/auth/google', data),
 
@@ -26,11 +26,13 @@ const API = {
     resetPassword: (payload) =>
       post('/auth/reset-password', payload),
 
-    getPreferences: () => get('/user/preferences'),
+    getPreferences: async () => {
+      const res = await get('/user/preferences');
+      return res.success ? { ...res, data: res.data?.data ?? res.data } : res;
+    },
     updatePreferences: (data) => patch('/user/preferences', data),
     deleteAccount: (confirmationText) => del('/user/delete-account', { data: { confirmationText } }),
     exportData: () => get('/user/export'),
-    refresh: () => post('/auth/refresh', {}, { hideLoader: true }),
   },
 
   /* ---------------- CHILDREN ---------------- */
@@ -136,6 +138,7 @@ const API = {
   feeding: {
     start: (data) => post('/feeding/start', data, { hideLoader: true }),
 
+    discard: (id, childId) => del('/feeding/' + id + '?activeOnly=true&childId=' + childId),
     stop: (data) => post('/feeding/stop', data, { loaderMessage: 'Saving record...' }),
 
     getDay: (childId) => get(`/feeding/day/${childId}`),
@@ -177,6 +180,7 @@ const API = {
   sleep: {
     start: (data) => post('/sleep/start', data, { hideLoader: true }),
 
+    discard: (id, childId) => del('/sleep/' + id + '?activeOnly=true&childId=' + childId),
     stop: (data) => post('/sleep/stop', data, { loaderMessage: 'Saving record...' }),
 
     getDay: (childId) => get(`/sleep/day/${childId}`),

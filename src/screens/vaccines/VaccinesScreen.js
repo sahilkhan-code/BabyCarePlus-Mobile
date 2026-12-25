@@ -14,6 +14,7 @@ import LinearGradient from 'react-native-linear-gradient';
 
 import { AuthContext } from '../../context/AuthContext';
 import AppInput from '../../components/Common/AppInput';
+import { deleteRecords } from '../../utils/deleteRecords';
 import API from '../../api';
 import moment from 'moment';
 import AppDatePicker from '../../components/Common/AppDatePicker';
@@ -122,26 +123,30 @@ export default function VaccinesScreen() {
   useEffect(() => {
     if (!modalVisible || editingId || !childId) return;
 
+    let current = true;
     const timer = setTimeout(async () => {
       setCatalogLoading(true);
       try {
         const res = await API.vaccine.catalog(childId, catalogSearch);
-        if (res.success) {
+        if (current && res.success) {
           setCatalogItems(Array.isArray(res.data?.data) ? res.data.data : []);
           setCatalogDisclaimer(res.data?.meta?.disclaimer || '');
         }
       } finally {
-        setCatalogLoading(false);
+        if (current) setCatalogLoading(false);
       }
     }, 250);
 
-    return () => clearTimeout(timer);
+    return () => { current = false; clearTimeout(timer); };
   }, [modalVisible, editingId, childId, catalogSearch]);
 
   /* ---------------- GROUPING ---------------- */
+  const today = moment().format('YYYY-MM-DD');
+  const pending = filteredVaccines.filter(v => v.status === 'PENDING');
   const sections = [
-    { title: 'Upcoming', data: filteredVaccines.filter(v => v.status === 'PENDING') },
-    { title: 'Overdue', data: filteredVaccines.filter(v => v.status === 'SKIPPED') },
+    { title: 'Upcoming', data: pending.filter(v => v.dueDate.slice(0, 10) >= today) },
+    { title: 'Overdue', data: pending.filter(v => v.dueDate.slice(0, 10) < today) },
+    { title: 'Skipped', data: filteredVaccines.filter(v => v.status === 'SKIPPED') },
     { title: 'Taken', data: filteredVaccines.filter(v => v.status === 'TAKEN') },
   ].filter(s => s.data.length > 0);
 
@@ -154,6 +159,17 @@ export default function VaccinesScreen() {
       .filter(item => !existingNames.has(String(item.name || '').trim().toLowerCase()))
       .slice(0, 1);
   }, [recommendedCatalog, vaccines]);
+
+  const closeForm = () => {
+    setEditingId(null);
+    setName('');
+    setDueDate('');
+    setNotes('');
+    setCatalogSearch('');
+    setCatalogItems([]);
+    setCatalogLoading(false);
+    setModalVisible(false);
+  };
 
   const openQuickAdd = (item) => {
     if (!canEditCurrentChild) return;
@@ -182,6 +198,17 @@ export default function VaccinesScreen() {
     setSelectedIds([]);
   };
 
+  const removeRows = async ids => {
+    const { removed, failed } = await deleteRecords(ids, API.vaccine.delete);
+    setVaccines(rows => rows.filter(row => !removed.includes(row.id)));
+    if (failed.length) {
+      if (selectionMode) setSelectedIds(failed);
+      showAlert({ title: 'Delete failed', message: failed.length + ' record(s) could not be removed. Please retry.' });
+    } else {
+      cancelSelection();
+    }
+  };
+
   const deleteSelectedVaccines = async () => {
     if (!selectedIds.length) return;
 
@@ -190,15 +217,7 @@ export default function VaccinesScreen() {
       message: `${selectedIds.length} vaccine record(s) will be deleted.`,
       isConfirmation: true,
       confirmText: 'Delete',
-      onConfirm: async () => {
-        try {
-          await Promise.all(selectedIds.map((id) => API.vaccine.delete(id)));
-          cancelSelection();
-          fetchVaccines();
-        } catch (e) {
-          showAlert({ title: 'Error', message: 'Failed to delete selected vaccines' });
-        }
-      },
+      onConfirm: () => removeRows(selectedIds),
     });
   };
 
@@ -210,7 +229,7 @@ export default function VaccinesScreen() {
     setEditingId(selectedVaccine.id);
     setName(selectedVaccine.name);
     setNotes(selectedVaccine.notes || '');
-    setDueDate(moment(selectedVaccine.dueDate).format('YYYY-MM-DD'));
+    setDueDate(selectedVaccine.dueDate.slice(0, 10));
     setActionsVisible(false);
     setModalVisible(true);
   };
@@ -261,7 +280,7 @@ export default function VaccinesScreen() {
       return;
     }
 
-    if (!name || !dueDate) {
+    if (!name.trim() || !moment(dueDate, 'YYYY-MM-DD', true).isValid()) {
       showAlert({ title: 'Validation', message: 'Name and Due Date are required' });
       return;
     }
@@ -282,12 +301,7 @@ export default function VaccinesScreen() {
       }
 
       if (res.success) {
-        setName('');
-        setDueDate('');
-        setNotes('');
-        setCatalogSearch('');
-        setEditingId(null);
-        setModalVisible(false);
+        closeForm();
         fetchVaccines();
       } else {
         showAlert({ title: 'Error', message: res.error || 'Failed to save vaccine' });
@@ -443,7 +457,7 @@ export default function VaccinesScreen() {
         setDueDate={setDueDate}
         setNotes={setNotes}
         onSave={onSave}
-        onCancel={() => setModalVisible(false)}
+        onCancel={closeForm}
       />
 
       {/* ACTION SHEET */}
@@ -511,7 +525,7 @@ function AppModal({
   const modalStyles = useThemedStyles(createModalStyles);
 
   return (
-    <Modal visible={visible} transparent animationType="fade">
+    <Modal visible={visible} onRequestClose={onCancel} transparent animationType="fade">
       <View style={modalStyles.overlay}>
         <View style={modalStyles.modal}>
           <Text style={modalStyles.title}>
