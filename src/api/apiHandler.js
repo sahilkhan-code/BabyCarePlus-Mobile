@@ -1,6 +1,6 @@
 import apiClient from './apiClients';
 import NetInfo from '@react-native-community/netinfo';
-import { enqueueOfflineMutation } from '../services/offlineQueueService';
+import { enqueueOfflineMutation, currentId } from '../services/offlineQueueService';
 import { showAlert } from '../context/AlertContext';
 import { analyticsEvents } from '../services/analyticsService';
 import { recordError } from '../services/crashService';
@@ -11,9 +11,9 @@ const isNetworkUnavailable = async () => {
   return !(state.isConnected && (state.isInternetReachable ?? true));
 };
 
-const queueMutation = async (method, url, data) => {
+const queueMutation = async (method, url, data, owner) => {
   try {
-    const pending = await enqueueOfflineMutation({ method, url, data });
+    const pending = await enqueueOfflineMutation({ method, url, data }, owner);
     showAlert({
       title: 'Saved offline',
       message: 'Waiting to sync when you are online. Pending changes: ' + pending,
@@ -56,14 +56,17 @@ export const get = async (url, config = {}) => {
 };
 
 export const post = async (url, data, config = {}) => {
-  if (await isNetworkUnavailable()) {
-    const queuedRes = await queueMutation('post', url, data);
+  const owner = currentId();
+  const offline = await isNetworkUnavailable();
+  if (owner !== currentId()) return { success: false, error: 'Account changed. Please retry.' };
+  if (offline) {
+    const queuedRes = await queueMutation('post', url, data, owner);
     trackMutation('post', url, queuedRes.queued ? 'queued' : 'failed', !!queuedRes.queued);
     return queuedRes;
   }
 
   try {
-    const res = await apiClient.post(url, data, config);
+    const res = await apiClient.post(url, data, { ...config, authUserId: owner });
     trackMutation('post', url, 'success');
     return { success: true, data: res.data };
   } catch (error) {
@@ -79,14 +82,17 @@ export const post = async (url, data, config = {}) => {
 
 
 export const patch = async (url, data, config = {}) => {
-  if (await isNetworkUnavailable()) {
-    const queuedRes = await queueMutation('patch', url, data);
+  const owner = currentId();
+  const offline = await isNetworkUnavailable();
+  if (owner !== currentId()) return { success: false, error: 'Account changed. Please retry.' };
+  if (offline) {
+    const queuedRes = await queueMutation('patch', url, data, owner);
     trackMutation('patch', url, queuedRes.queued ? 'queued' : 'failed', !!queuedRes.queued);
     return queuedRes;
   }
 
   try {
-    const res = await apiClient.patch(url, data, config);
+    const res = await apiClient.patch(url, data, { ...config, authUserId: owner });
     trackMutation('patch', url, 'success');
     return { success: true, data: res.data };
   } catch (error) {
@@ -102,14 +108,17 @@ export const patch = async (url, data, config = {}) => {
 
 /* ---------- DELETE ---------- */
 export const del = async (url, config = {}) => {
-  if (await isNetworkUnavailable()) {
-    const queuedRes = await queueMutation('delete', url, config?.data || null);
+  const owner = currentId();
+  const offline = await isNetworkUnavailable();
+  if (owner !== currentId()) return { success: false, error: 'Account changed. Please retry.' };
+  if (offline) {
+    const queuedRes = await queueMutation('delete', url, config?.data || null, owner);
     trackMutation('delete', url, queuedRes.queued ? 'queued' : 'failed', !!queuedRes.queued);
     return queuedRes;
   }
 
   try {
-    const res = await apiClient.delete(url, config);
+    const res = await apiClient.delete(url, { ...config, authUserId: owner });
     trackMutation('delete', url, 'success');
     return { success: true, data: res.data };
   } catch (error) {
@@ -124,14 +133,17 @@ export const del = async (url, config = {}) => {
 };
 
 export const put = async (url, data, config = {}) => {
-  if (await isNetworkUnavailable()) {
-    const queuedRes = await queueMutation('put', url, data);
+  const owner = currentId();
+  const offline = await isNetworkUnavailable();
+  if (owner !== currentId()) return { success: false, error: 'Account changed. Please retry.' };
+  if (offline) {
+    const queuedRes = await queueMutation('put', url, data, owner);
     trackMutation('put', url, queuedRes.queued ? 'queued' : 'failed', !!queuedRes.queued);
     return queuedRes;
   }
 
   try {
-    const res = await apiClient.put(url, data, config);
+    const res = await apiClient.put(url, data, { ...config, authUserId: owner });
     trackMutation('put', url, 'success');
     return { success: true, data: res.data };
   } catch (error) {

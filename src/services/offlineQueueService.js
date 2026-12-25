@@ -5,7 +5,9 @@ import eventBus from '../utils/eventBus';
 
 const STORAGE_KEY = 'OFFLINE_MUTATION_QUEUE';
 const keyFor = userId => STORAGE_KEY + ':' + userId;
-const currentId = () => getAuth()?.user.id;
+export const currentId = () => getAuth()?.user.id;
+// Unique retry labels, never used for authentication.
+const newRequestId = () => [Date.now(), Math.random(), Math.random()].map(n => n.toString(36).replace('.', '')).join('-');
 let pending = Promise.resolve();
 
 const serialize = task => {
@@ -38,13 +40,13 @@ export const canQueueRequest = (method, url, data) => {
     /^\/(notes|reminders|diaper|feeding|sleep)\/\d+$/.test(url);
 };
 
-export function enqueueOfflineMutation({ method, url, data }) {
-  const userId = currentId();
+export function enqueueOfflineMutation({ method, url, data }, userId = currentId()) {
   return serialize(async () => {
     if (!userId || !canQueueRequest(method, url, data)) throw new Error('This action needs an internet connection.');
+    if (currentId() !== userId) throw new Error('Account changed. Please try again.');
     const key = keyFor(userId);
     const queue = await readQueue(key);
-    queue.push({ method, url, data });
+    queue.push({ method, url, data, requestId: newRequestId() });
     await AsyncStorage.setItem(key, JSON.stringify(queue));
     eventBus.emit('QUEUE_CHANGED', { userId, count: queue.length });
     return queue.length;
@@ -58,6 +60,24 @@ export async function getOfflineQueueCount() {
   return userId ? (await readQueue(keyFor(userId))).length : 0;
 }
 
+// Keep the alarm ID stable across offline restarts until the server assigns an ID.
+export async function pendingReminderChanges() {
+  const userId = currentId();
+  const queue = userId ? await readQueue(keyFor(userId)) : [];
+  if (currentId() !== userId) throw new Error('Account changed.');
+  const changes = new Map();
+  for (const { method, url, data, requestId } of queue) {
+    if (method === 'post' && url === '/reminders' && requestId) {
+      const id = 'pending-reminder-' + requestId;
+      changes.set(id, { ...data, id });
+    } else if (/^\/reminders\/\d+$/.test(url) && (method === 'put' || method === 'delete')) {
+      const id = url.split('/')[2];
+      changes.set(id, method === 'delete' ? { id, isDone: true } : { ...data, id });
+    }
+  }
+  return changes;
+}
+
 export function flushOfflineQueue() {
   const userId = currentId();
   return serialize(async () => {
@@ -65,18 +85,38 @@ export function flushOfflineQueue() {
     const key = keyFor(userId);
     const queue = await readQueue(key);
     let synced = 0;
-    while (queue.length && userId === currentId()) {
-      const { method, url, data } = queue[0];
-      if (!canQueueRequest(method, url, data)) break;
-      try {
-        await apiClient.request({ method, url, data, hideLoader: true, authUserId: userId });
-      } catch {
-        break;
+    let remindersChanged = false;
+    const blocked = new Set();
+    for (let index = 0; index < queue.length && userId === currentId();) {
+      const entry = queue[index];
+      const { method, url, data } = entry;
+      if (!canQueueRequest(method, url, data) || (method !== 'post' && blocked.has(url))) {
+        index += 1;
+        continue;
       }
-      queue.shift();
+      // Persist the key before sending a legacy entry, including after a process restart.
+      if (method === 'post' && !entry.requestId) {
+        entry.requestId = newRequestId();
+        await AsyncStorage.setItem(key, JSON.stringify(queue));
+      }
+      try {
+        await apiClient.request({
+          method, url, data, hideLoader: true, authUserId: userId, timeout: 15000,
+          ...(method === 'post' && { headers: { 'Idempotency-Key': entry.requestId } }),
+        });
+      } catch (error) {
+        if (method !== 'delete' || error.status !== 404) {
+          if (![400, 403, 404, 409, 422].includes(error.status)) break;
+          if (method !== 'post') blocked.add(url);
+          index += 1;
+          continue;
+        }
+      }
+      if (url.startsWith('/reminders')) remindersChanged = true;
+      queue.splice(index, 1);
       await AsyncStorage.setItem(key, JSON.stringify(queue));
       synced += 1;
     }
-    return { synced, failed: queue.length };
+    return { synced, failed: queue.length, remindersChanged };
   });
 }

@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { AuthContext } from './AuthContext';
 import eventBus from '../utils/eventBus';
 import NetInfo from '@react-native-community/netinfo';
@@ -11,35 +12,65 @@ export function ConnectivityProvider({ children }) {
   const [isSyncing, setIsSyncing] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
 
+  const retry = useRef(null);
   const userId = useContext(AuthContext).user?.id;
   useEffect(() => {
     let active = true;
+    let syncing = false;
+    let connected = false;
+    let refreshAgain = false;
+    const sync = async () => {
+      if (!active || !userId || !connected) return;
+      if (syncing) {
+        refreshAgain = true;
+        return;
+      }
+      syncing = true;
+      try {
+        const count = await getOfflineQueueCount();
+        if (!active || !count) return;
+        setIsSyncing(true);
+        const result = await flushOfflineQueue();
+        if (active && result.synced) eventBus.emit('OFFLINE_SYNCED', result);
+        if (active) setPendingCount(result.failed);
+      } catch {
+        // Keep the last known count until storage is available.
+      } finally {
+        syncing = false;
+        if (active) setIsSyncing(false);
+        if (refreshAgain) {
+          refreshAgain = false;
+          sync();
+        }
+      }
+    };
+    retry.current = sync;
     const changed = event => {
-      if (event.userId === userId) setPendingCount(event.count);
+      if (event.userId !== userId) return;
+      setPendingCount(event.count);
+      if (connected) sync();
     };
     setPendingCount(0);
     setIsSyncing(false);
     eventBus.on('QUEUE_CHANGED', changed);
     const unsubscribe = NetInfo.addEventListener(async state => {
-      const online = Boolean(state.isConnected && (state.isInternetReachable ?? true));
-      setIsOnline(online);
+      connected = Boolean(state.isConnected && (state.isInternetReachable ?? true));
+      setIsOnline(connected);
       if (!userId) return;
-      try {
-        if (online) {
-          setIsSyncing(true);
-          const result = await flushOfflineQueue();
-          if (active && result.synced) eventBus.emit('OFFLINE_SYNCED');
-        }
-        const count = await getOfflineQueueCount();
-        if (active) setPendingCount(count);
-      } catch {
-        // Leave pending work intact until storage becomes available again.
-      } finally {
-        if (active) setIsSyncing(false);
+      if (connected) {
+        sync();
+      } else {
+        const count = await getOfflineQueueCount().catch(() => null);
+        if (active && !connected && count !== null) setPendingCount(count);
       }
+    });
+    const appState = AppState.addEventListener('change', state => {
+      if (state === 'active') sync();
     });
     return () => {
       active = false;
+      retry.current = null;
+      appState.remove();
       eventBus.off('QUEUE_CHANGED', changed);
       unsubscribe();
     };
@@ -50,10 +81,7 @@ export function ConnectivityProvider({ children }) {
       isOnline,
       isSyncing,
       pendingCount,
-      refreshPendingCount: async () => {
-        const count = await getOfflineQueueCount();
-        setPendingCount(count);
-      },
+      retrySync: () => retry.current?.(),
     }),
     [isOnline, isSyncing, pendingCount]
   );

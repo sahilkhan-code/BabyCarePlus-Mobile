@@ -10,7 +10,9 @@ import {
   Modal,
   Share,
 } from 'react-native';
+import AlarmAccessNotice from '../../components/Common/AlarmAccessNotice';
 
+import { useConnectivity } from '../../context/ConnectivityContext';
 import { AuthContext } from '../../context/AuthContext';
 import { authenticateBiometric } from '../../services/biometric';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
@@ -35,6 +37,7 @@ import { useAppTheme } from '../../context/AppThemeContext';
 import { isViewerForChild } from '../../utils/childPermissions';
 
 export default function SettingsScreen() {
+  const { pendingCount, retrySync, isSyncing, isOnline } = useConnectivity();
   const { appLockEnabled, setAppLockEnabled, biometricEnabled, enableBiometric, token, logout, activeChild } =
     useContext(AuthContext);
   const isViewer = activeChild ? isViewerForChild(activeChild) : false;
@@ -148,7 +151,7 @@ export default function SettingsScreen() {
       await setLocalAlerts(value);
       if (value) {
         syncFcmTokenToBackend();
-        await syncNotificationState({ activeChildId: activeChild?.id, force: true });
+        await syncNotificationState({ force: true });
       }
     } catch {
       showAlert({ title: 'Settings saved', message: 'Could not update local alarms. Check device notifications.' });
@@ -247,6 +250,15 @@ export default function SettingsScreen() {
     <ScrollView keyboardShouldPersistTaps="handled" style={styles.container} contentContainerStyle={{ flexGrow: 1, paddingBottom: hp(30) }}>
 
       {/* 🔐 SECURITY */}
+      {pendingCount > 0 && (
+        <View style={styles.card}>
+          <Text style={styles.label}>Pending changes ({pendingCount})</Text>
+          <Text style={styles.hint}>These changes are saved on this device. Check your connection and access before retrying.</Text>
+          <TouchableOpacity accessibilityRole="button" disabled={!isOnline || isSyncing} onPress={retrySync}>
+            <Text style={styles.label}>{!isOnline ? 'Offline' : isSyncing ? 'Syncing...' : 'Retry sync'}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
       <Text style={styles.sectionTitle}>Security</Text>
 
       <ChangePinModal
@@ -340,6 +352,7 @@ export default function SettingsScreen() {
         <Text style={styles.hint}>
           Vaccine reminders, growth updates and alerts.
         </Text>
+        {notificationsEnabled ? <AlarmAccessNotice /> : null}
       </View>
 
       {!isViewer ? (

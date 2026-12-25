@@ -75,6 +75,8 @@ export async function initFirebaseMessaging(onNotificationPress) {
 }
 
 export async function handleFirebaseBackgroundMessage(remoteMessage) {
+  // Android already posts notification payloads when the app is in the background.
+  if (Platform.OS === 'android' && remoteMessage?.notification) return;
   const payload = toCustomPayload(remoteMessage);
   await handleIncomingRemotePayload(payload);
 }

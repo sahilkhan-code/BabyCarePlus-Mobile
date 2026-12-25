@@ -15,6 +15,7 @@ import { AuthContext } from '../context/AuthContext';
 import { showAlert } from '../context/AlertContext';
 import { canEditChildData } from '../utils/childPermissions';
 import medicineApi from '../api/medicineApi';
+import { cancelDoseAlerts } from '../services/medicineNotificationService';
 import { colors, radius } from '../constants/medicineColors';
 import fonts from '../theme/fonts';
 import { hp, wp } from '../components/Common/HeightWidthRation';
@@ -29,7 +30,7 @@ const statusColors = {
 const statusFilters = ['ALL', 'TAKEN', 'MISSED', 'UPCOMING', 'SKIPPED'];
 
 export default function MedicineHistoryScreen({ route }) {
-  const { user, activeChild } = useContext(AuthContext);
+  const { activeChild } = useContext(AuthContext);
   const routeMedicineId = route?.params?.medicineId || '';
   const canEdit = canEditChildData(activeChild);
   const [filtered, setItems] = useState([]);
@@ -70,11 +71,19 @@ export default function MedicineHistoryScreen({ route }) {
     }, [load])
   );
 
+  const clearDose = async item => {
+    try {
+      await cancelDoseAlerts(item.id);
+    } catch {
+      showAlert({ title: 'Dose updated', message: 'The previous alarm may still be active on this phone.' });
+    }
+    load();
+  };
+
   const applyStatus = async (item, nextStatus) => {
     const payload = { status: nextStatus, expectedStatus: item.status, expectedScheduledAt: item.scheduledAt };
     if (nextStatus === 'TAKEN') {
       payload.givenAt = new Date().toISOString();
-      payload.givenBy = user?.name || 'Caregiver';
     }
     const res = await medicineApi.updateDose(item.id, payload);
     if (!res?.success) {
@@ -82,7 +91,7 @@ export default function MedicineHistoryScreen({ route }) {
       showAlert({ title: 'Update Failed', message: res?.error || 'Unable to update status.' });
       return;
     }
-    load();
+    await clearDose(item);
   };
 
   const saveNote = async (item) => {
@@ -116,7 +125,7 @@ export default function MedicineHistoryScreen({ route }) {
           });
           return;
         }
-        load();
+        await clearDose(item);
       },
     });
   };

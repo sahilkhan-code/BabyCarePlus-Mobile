@@ -1,6 +1,7 @@
 import { del, get, post, patch } from './apiHandler';
 
 const medicineApi = {
+  getAlerts: () => get('/medicines/alerts', { hideLoader: true }),
   getMedicines: (childId) => get(`/children/${childId}/medicines`, { hideLoader: true }),
   getToday: (childId) => get(`/children/${childId}/medicines/today`, { hideLoader: true }),
   getHistory: (childId, page, status, medicineId) =>

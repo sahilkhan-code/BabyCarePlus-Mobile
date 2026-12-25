@@ -1,4 +1,5 @@
-import notifee, { TriggerType, AndroidImportance } from '@notifee/react-native';
+import { cancelTimedAlert, prepareTimedAlerts } from '../services/timedAlerts';
+import notifee, { AndroidImportance } from '@notifee/react-native';
 import { localAlertsEnabled } from '../services/localAlerts';
 import { showAlert } from '../context/AlertContext';
 
@@ -44,12 +45,14 @@ export async function scheduleNotification({ id, title, body, delayMin }) {
     const timestamp = Date.now() + delayMin * 60 * 1000;
 
     if (!localAlertsEnabled()) return;
-    await notifee.createTriggerNotification(
+    const schedule = await prepareTimedAlerts();
+    await schedule(
         {
             id: id || Date.now().toString(),
             title: title || 'Baby Care Plus',
             body: body || 'Reminder',
             android: {
+                onlyAlertOnce: true,
                 channelId: 'reminders',
                 pressAction: { id: 'default' },
                 importance: AndroidImportance.HIGH,
@@ -58,15 +61,12 @@ export async function scheduleNotification({ id, title, body, delayMin }) {
                 critical: true,
             }
         },
-        {
-            type: TriggerType.TIMESTAMP,
-            timestamp: timestamp,
-        }
+        timestamp
     );
 }
 
 export async function cancelNotification(id) {
     if (id) {
-        await notifee.cancelNotification(id.toString());
+        await cancelTimedAlert(id.toString());
     }
 }

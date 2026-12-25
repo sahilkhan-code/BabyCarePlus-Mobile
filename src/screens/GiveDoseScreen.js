@@ -23,6 +23,7 @@ import useTodayDoses from '../hooks/useTodayDoses';
 import SwipeToGive from '../components/medicine/SwipeToGive';
 import CustomHeader from '../components/Common/CustomHeader';
 import medicineApi from '../api/medicineApi';
+import { cancelDoseAlerts } from '../services/medicineNotificationService';
 import { colors, getMedEmoji, radius, shadow } from '../constants/medicineColors';
 import fonts from '../theme/fonts';
 import { hp, wp } from '../components/Common/HeightWidthRation';
@@ -104,12 +105,8 @@ export default function GiveDoseScreen({ navigation, route }) {
   }, [activeMedicine]);
   const visibleTimelineRows = useMemo(() => timelineRows.slice(0, 60), [timelineRows]);
 
-  const lastGiven = useMemo(() => {
-    const taken = timelineRows.filter((x) => x.status === 'TAKEN' && x.givenAt);
-    if (!taken.length) return null;
-    taken.sort((a, b) => new Date(b.givenAt) - new Date(a.givenAt));
-    return taken[0].givenAt;
-  }, [timelineRows]);
+  const taken = target?.status === 'TAKEN';
+  const canSwitch = medicineQueue.length > 1;
 
   const moveMedicine = useCallback((dir) => {
     const next = medicineQueue[activeIndex + dir];
@@ -143,7 +140,6 @@ export default function GiveDoseScreen({ navigation, route }) {
       } : {};
       if (status === 'TAKEN') {
         payload.givenAt = new Date().toISOString();
-        payload.givenBy = user?.name || 'Caregiver';
       }
       if (noteOpen) payload.notes = draft.text.trim() || null;
       const res = await medicineApi.updateDose(target.id, payload);
@@ -151,6 +147,11 @@ export default function GiveDoseScreen({ navigation, route }) {
         showAlert({ title: 'Dose update failed', message: res.error || 'Check the record and try again.' });
         if (res.status === 409) await refetch();
         return false;
+      }
+      if (status === 'TAKEN' || status === 'SKIPPED') {
+        await cancelDoseAlerts(target.id).catch(() => {
+          showAlert({ title: 'Dose updated', message: 'The previous alarm may still be active on this phone.' });
+        });
       }
       if (noteOpen) setDraft(null);
       await refetch();
@@ -172,27 +173,29 @@ export default function GiveDoseScreen({ navigation, route }) {
           <LinearGradient colors={['#18243E', '#2D3E6B']} style={styles.hero}>
             {target ? (
               <>
-                <View style={styles.switchRow}>
-                  <TouchableOpacity
-                    disabled={activeIndex <= 0}
-                    style={[styles.switchBtn, activeIndex <= 0 && styles.switchBtnDisabled]}
-                    onPress={() => moveMedicine(-1)}
-                  >
-                    <Icon name="chevron-left" size={wp(16)} color={colors.white} />
-                  </TouchableOpacity>
-                  <Text style={styles.switchLabel} numberOfLines={1}>
-                    {prevMedicineName ? `◀ ${prevMedicineName}` : 'Start'}
-                    {'  •  '}
-                    {nextMedicineName ? `${nextMedicineName} ▶` : 'End'}
-                  </Text>
-                  <TouchableOpacity
-                    disabled={activeIndex >= medicineQueue.length - 1}
-                    style={[styles.switchBtn, activeIndex >= medicineQueue.length - 1 && styles.switchBtnDisabled]}
-                    onPress={() => moveMedicine(1)}
-                  >
-                    <Icon name="chevron-right" size={wp(16)} color={colors.white} />
-                  </TouchableOpacity>
-                </View>
+                {canSwitch ? (
+                  <View style={styles.switchRow}>
+                    <TouchableOpacity
+                      disabled={activeIndex <= 0}
+                      style={[styles.switchBtn, activeIndex <= 0 && styles.switchBtnDisabled]}
+                      onPress={() => moveMedicine(-1)}
+                    >
+                      <Icon name="chevron-left" size={wp(16)} color={colors.white} />
+                    </TouchableOpacity>
+                    <Text style={styles.switchLabel} numberOfLines={1}>
+                      {prevMedicineName ? `◀ ${prevMedicineName}` : 'Start'}
+                      {'  •  '}
+                      {nextMedicineName ? `${nextMedicineName} ▶` : 'End'}
+                    </Text>
+                    <TouchableOpacity
+                      disabled={activeIndex >= medicineQueue.length - 1}
+                      style={[styles.switchBtn, activeIndex >= medicineQueue.length - 1 && styles.switchBtnDisabled]}
+                      onPress={() => moveMedicine(1)}
+                    >
+                      <Icon name="chevron-right" size={wp(16)} color={colors.white} />
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
                 <View style={styles.heroTop}>
                   <View style={styles.heroIcon}>
                     <Text style={styles.heroEmoji}>{getMedEmoji(activeMedicine?.colorIndex || 0)}</Text>
@@ -206,9 +209,11 @@ export default function GiveDoseScreen({ navigation, route }) {
                       {' - due '}
                       {moment(target?.scheduledAt).format('h:mm A')}
                     </Text>
-                    <Text style={styles.heroMetaAlt}>
-                      {activeIndex + 1} of {medicineQueue.length} medicines today · swipe left/right to switch
-                    </Text>
+                    {canSwitch ? (
+                      <Text style={styles.heroMetaAlt}>
+                        {activeIndex + 1} of {medicineQueue.length} medicines today · swipe left/right to switch
+                      </Text>
+                    ) : null}
                   </View>
                 </View>
                 {canEdit ? <SwipeToGive
@@ -216,7 +221,7 @@ export default function GiveDoseScreen({ navigation, route }) {
                   onComplete={() => saveDose('TAKEN')}
                   disabled={!actionable}
                 /> : <Text style={styles.swipeDisabledText}>Read-only access</Text>}
-                {!actionable ? <Text style={styles.swipeDisabledText}>This dose has already been logged.</Text> : null}
+                {!actionable ? <Text style={styles.swipeDisabledText}>{taken ? 'This dose has already been logged.' : 'This dose was skipped.'}</Text> : null}
               </>
             ) : (
               <Text style={styles.heroName}>No doses available right now</Text>
@@ -224,22 +229,25 @@ export default function GiveDoseScreen({ navigation, route }) {
           </LinearGradient>
         </View>
 
-        <Text style={styles.sectionLabel}>Who's giving it?</Text>
-        <View style={styles.caregiverCard}>
-          <View style={styles.caregiverLeft}>
-            <View style={styles.caregiverAvatarWrap}>
-              <Icon name="account-circle" size={wp(50)} color="#42A5F5" />
+        {(taken || (canEdit && actionable)) ? (
+          <>
+            <Text style={styles.sectionLabel}>{taken ? 'Recorded by' : "Who's giving it?"}</Text>
+            <View style={styles.caregiverCard}>
+              <View style={styles.caregiverLeft}>
+                <View style={styles.caregiverAvatarWrap}>
+                  <Icon name="account-circle" size={wp(50)} color="#42A5F5" />
+                </View>
+                <View>
+                  <Text style={styles.caregiverName}>{taken ? (target.givenBy || 'Unknown') : (user?.name || 'Caregiver')}</Text>
+                  {taken && target.givenAt ? (
+                    <Text style={styles.caregiverHint}>Given at {moment(target.givenAt).format('h:mm A')}</Text>
+                  ) : null}
+                </View>
+              </View>
+              {!taken ? <Text style={styles.caregiverTag}>You</Text> : null}
             </View>
-            <View>
-              <Text style={styles.caregiverName}>{user?.name || 'Caregiver'}</Text>
-              {lastGiven ? (
-                <Text style={styles.caregiverHint}>Given at {moment(lastGiven).format('h:mm A')}</Text>
-              ) : null}
-            </View>
-          </View>
-          <Text style={styles.caregiverTag}>You</Text>
-        </View>
-
+          </>
+        ) : null}
         <Text style={styles.sectionLabel}>Quick Actions</Text>
         <View style={styles.actionRow}>
           {QUICK_ACTIONS.filter(qa => canEdit && (actionable || (target && qa.key === 'note'))).map((qa) => (

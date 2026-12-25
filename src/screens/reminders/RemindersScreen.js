@@ -9,6 +9,7 @@ import {
   StyleSheet,
   RefreshControl,
 } from 'react-native';
+import AlarmAccessNotice from '../../components/Common/AlarmAccessNotice';
 
 import { localAlertsEnabled } from '../../services/localAlerts';
 import { deleteRecords } from '../../utils/deleteRecords';
@@ -119,6 +120,15 @@ const RemindersScreen = () => {
 
       if (res.queued) {
         resetModal();
+        try {
+          if (!localAlertsEnabled() || !(await requestReminderPermission())) {
+            showAlert({ title: 'Saved offline', message: 'Alarm unavailable. Check notifications and reconnect before the reminder time.' });
+          } else {
+            await syncReminderNotifications();
+          }
+        } catch {
+          showAlert({ title: 'Saved offline', message: 'Could not update the local alarm. Reconnect and check your reminders.' });
+        }
         return;
       }
       if (res.success) {
@@ -240,6 +250,7 @@ const RemindersScreen = () => {
         ) : null}
       </View>
 
+      <AlarmAccessNotice channel="reminders" />
       {loading && reminders.length === 0 ? (
         <View style={{ marginTop: hp(10) }}>
           {[1, 2, 3].map(i => <CardSkeleton key={i} />)}

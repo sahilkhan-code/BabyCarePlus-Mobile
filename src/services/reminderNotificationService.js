@@ -1,5 +1,7 @@
 import { localAlertsEnabled } from './localAlerts';
-import notifee, { TriggerType, AndroidImportance } from '@notifee/react-native';
+import { pendingReminderChanges } from './offlineQueueService';
+import { cancelTimedAlert, prepareTimedAlerts } from './timedAlerts';
+import notifee, { AndroidImportance } from '@notifee/react-native';
 
 export function futureReminderTime(value) {
   const selected = new Date(value);
@@ -27,46 +29,52 @@ export async function ensureReminderChannel() {
   });
 }
 
-export async function scheduleReminderNotification(reminder) {
+export async function scheduleReminderNotification(reminder, schedule) {
   if (!localAlertsEnabled() || !reminder?.id || !reminder?.remindAt) return;
 
   await ensureReminderChannel();
   const timestamp = new Date(reminder.remindAt).getTime();
   if (!Number.isFinite(timestamp) || timestamp <= Date.now() || reminder.isDone) return;
   if (!localAlertsEnabled()) return;
-  await notifee.createTriggerNotification(
+  const create = schedule || await prepareTimedAlerts();
+  await create(
     {
       id: String(reminder.id),
       data: { type: 'reminder_custom', reminderId: String(reminder.id) },
       title: reminder.title || 'Reminder',
       body: reminder.description || 'Reminder',
       android: {
+        onlyAlertOnce: true,
         channelId: 'reminders',
         pressAction: { id: 'default' },
       },
     },
-    {
-      type: TriggerType.TIMESTAMP,
-      timestamp,
-    }
+    timestamp
   );
 }
 
 export async function cancelReminderNotification(id) {
   if (id == null) return;
-  await notifee.cancelNotification(String(id));
+  await cancelTimedAlert(String(id));
 }
 
-export async function syncReminderNotifications(list = []) {
+export async function syncReminderNotifications(list) {
   if (!localAlertsEnabled()) return;
   await ensureReminderChannel();
-  const ids = new Set(list.map(item => String(item.id)));
-  for (const { notification } of await notifee.getTriggerNotifications()) {
-    if (notification.android?.channelId === 'reminders' && /^\d+$/.test(notification.id) && !ids.has(notification.id)) {
+  const rows = new Map((list || []).map(item => [String(item.id), item]));
+  for (const [id, change] of await pendingReminderChanges()) {
+    rows.set(id, { ...rows.get(id), ...change });
+  }
+  const pending = await notifee.getTriggerNotifications();
+  const schedule = await prepareTimedAlerts(pending);
+  for (const { notification } of pending) {
+    // Only a full server snapshot can establish that an existing reminder was removed.
+    if (list && notification.android?.channelId === 'reminders' &&
+        (/^\d+$/.test(notification.id) || notification.id.startsWith('pending-reminder-')) && !rows.has(notification.id)) {
       await cancelReminderNotification(notification.id);
     }
   }
-  for (const reminder of list) {
+  for (const reminder of rows.values()) {
     const remindAtMs = new Date(reminder?.remindAt).getTime();
     const isFuture = Number.isFinite(remindAtMs) && remindAtMs > Date.now();
 
@@ -75,6 +83,6 @@ export async function syncReminderNotifications(list = []) {
       continue;
     }
 
-    await scheduleReminderNotification(reminder);
+    await scheduleReminderNotification(reminder, schedule);
   }
 }

@@ -60,6 +60,8 @@ jest.mock('@react-native-community/netinfo', () => ({
 jest.mock('@notifee/react-native', () => ({
   __esModule: true,
   default: {
+    getNotificationSettings: jest.fn(() => Promise.resolve({ authorizationStatus: 1, android: { alarm: 1 } })),
+    getTriggerNotifications: jest.fn(() => Promise.resolve([])),
     requestPermission: jest.fn(() => Promise.resolve({ authorizationStatus: 1 })),
     createChannel: jest.fn(() => Promise.resolve('general')),
     displayNotification: jest.fn(() => Promise.resolve()),
@@ -68,6 +70,8 @@ jest.mock('@notifee/react-native', () => ({
     cancelNotification: jest.fn(() => Promise.resolve()),
     cancelTriggerNotification: jest.fn(() => Promise.resolve()),
   },
+  AndroidNotificationSetting: { ENABLED: 1, DISABLED: 0 },
+  AlarmType: { SET_EXACT_AND_ALLOW_WHILE_IDLE: 3 },
   AndroidImportance: { HIGH: 4 },
   AndroidStyle: { BIGPICTURE: 'BIGPICTURE' },
   EventType: { PRESS: 'PRESS' },

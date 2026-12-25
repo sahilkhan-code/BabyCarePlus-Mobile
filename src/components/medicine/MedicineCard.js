@@ -109,7 +109,7 @@ export default function MedicineCard({ medicine, onGive, onTimeline, onLongPress
             </View>
             <View style={styles.progressMetaRow}>
               <Text style={styles.progressMeta}>Day {medicine.courseDay || 1}</Text>
-              <Text style={styles.progressMeta}>{medicine.courseDays || 1} days</Text>
+              <Text style={styles.progressMeta}>{medicine.courseDays || 1} {(medicine.courseDays || 1) === 1 ? 'day' : 'days'}</Text>
             </View>
           </View>
 
@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
   },
   middleRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
   },
   rightCol: {
     alignItems: 'flex-end',

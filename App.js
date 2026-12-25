@@ -42,6 +42,7 @@ import API from './src/api';
 import eventBus from './src/utils/eventBus';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { showAlert } from './src/context/AlertContext';
+import { syncMedicineDoseNotifications } from './src/services/medicineNotificationService';
 import { syncNotificationState } from './src/services/notificationSyncService';
 
 const PENDING_INVITE_TOKEN_KEY = 'PENDING_INVITE_TOKEN';
@@ -230,21 +231,38 @@ function AppWithModals() {
     if (!token || !isUnlocked) return;
 
     syncNotificationState({
-      activeChildId: activeChild?.id || null,
       force: true,
     }).catch(() => {});
 
+    const syncReminders = result => {
+      if (result?.remindersChanged) {
+        syncNotificationState({ force: true }).catch(() => {});
+      }
+    };
+    const syncMedicines = event => {
+      if (['member', 'child', 'medicine', 'dose'].includes(event.entity)) {
+        syncMedicineDoseNotifications().catch(() => {});
+      }
+    };
+    eventBus.on('CHILD_SYNC', syncMedicines);
+    eventBus.on('CHILD_ACCESS_CHANGED', syncMedicines);
+    eventBus.on('OFFLINE_SYNCED', syncReminders);
     const sub = AppState.addEventListener('change', (nextState) => {
       if (appStateRef.current.match(/inactive|background/) && nextState === 'active') {
         syncNotificationState({
-          activeChildId: activeChild?.id || null,
-          force: false,
+          // Exact alarm access may have changed during a short trip to Settings.
+          force: true,
         }).catch(() => {});
       }
       appStateRef.current = nextState;
     });
 
-    return () => sub.remove();
+    return () => {
+      eventBus.off('CHILD_SYNC', syncMedicines);
+      eventBus.off('CHILD_ACCESS_CHANGED', syncMedicines);
+      eventBus.off('OFFLINE_SYNCED', syncReminders);
+      sub.remove();
+    };
   }, [token, isUnlocked, activeChild?.id]);
 
   useEffect(() => {

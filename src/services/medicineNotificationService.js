@@ -1,24 +1,22 @@
 import { localAlertsEnabled } from './localAlerts';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import notifee, { TriggerType } from '@notifee/react-native';
+import notifee from '@notifee/react-native';
+import { cancelTimedAlert, prepareTimedAlerts } from './timedAlerts';
 import moment from 'moment';
 import { ensurePushChannels, requestPushPermission } from './pushNotificationService';
+import medicineApi from '../api/medicineApi';
+import { getAuth } from '../utils/storage';
 
-const STORAGE_KEY = 'medicine_notification_ids_by_child_v1';
 const MISSED_STORAGE_KEY = 'medicine_missed_alerted_ids_v1';
 
 const buildNotificationId = (doseId) => `med-dose-${doseId}`;
 
-const parseStoredMap = async () => {
-  try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch (e) {
-    return {};
-  }
-};
+export async function cancelDoseAlerts(doseId) {
+  await Promise.all([
+    cancelTimedAlert(buildNotificationId(doseId)),
+    notifee.cancelNotification('med-missed-' + doseId),
+  ]);
+}
 
 const parseStoredSet = async (key) => {
   try {
@@ -39,48 +37,49 @@ const saveStoredSet = async (key, set) => {
   }
 };
 
-const saveStoredMap = async (map) => {
-  try {
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(map));
-  } catch (e) {
-  }
-};
+let lastSync = Promise.resolve();
 
-export async function syncMedicineDoseNotifications({ childId, upcoming = [], missed = [] }) {
-  if (!childId || !localAlertsEnabled()) return;
+export function syncMedicineDoseNotifications() {
+  const userId = getAuth()?.user.id;
+  if (!userId || !localAlertsEnabled()) return Promise.resolve();
+  const stillActive = () => userId === getAuth()?.user.id && localAlertsEnabled();
+  const sync = lastSync.then(async () => {
+    if (!stillActive()) return;
+    const response = await medicineApi.getAlerts();
+    const rows = response?.data?.data;
+    if (!stillActive() || !response?.success || !Array.isArray(rows)) return;
+    const own = rows.filter(row => row?.medicine?.createdByUserId === userId && row.childId && row.id);
+    await applyMedicineAlerts(own, stillActive);
+  });
+  lastSync = sync.catch(() => {});
+  return sync;
+}
 
-  const hasPermission = await requestPushPermission();
-  if (!hasPermission) return;
-
-  await ensurePushChannels();
-
+async function applyMedicineAlerts(rows, stillActive) {
   const nowMs = Date.now();
-  const validUpcoming = Array.isArray(upcoming)
-    ? upcoming.filter((dose) => {
-      const ts = new Date(dose?.scheduledAt || '').getTime();
-      return dose?.id && Number.isFinite(ts) && ts > nowMs;
-    })
-    : [];
-
-  const desiredIds = new Set(validUpcoming.map((dose) => buildNotificationId(dose.id)));
-
-  const storedMap = await parseStoredMap();
-  const prevIds = Array.isArray(storedMap[childId]) ? storedMap[childId] : [];
-
-  for (const id of prevIds) {
-    if (!desiredIds.has(id)) {
-      await notifee.cancelNotification(id);
+  const validUpcoming = rows.filter(dose =>
+    dose.status === 'UPCOMING' && Date.parse(dose.scheduledAt) > nowMs
+  );
+  const desiredIds = new Set(validUpcoming.map(dose => buildNotificationId(dose.id)));
+  const pending = await notifee.getTriggerNotifications();
+  for (const { notification } of pending) {
+    if (!stillActive()) return;
+    if (notification.id?.startsWith('med-dose-') && !desiredIds.has(notification.id)) {
+      await cancelTimedAlert(notification.id, true);
     }
   }
 
+  if (!rows.length || !stillActive() || !(await requestPushPermission())) return;
+  await ensurePushChannels();
+  const schedule = await prepareTimedAlerts(pending);
   for (const dose of validUpcoming) {
-    if (!localAlertsEnabled()) return;
+    if (!stillActive()) return;
     const fireAtMs = new Date(dose.scheduledAt).getTime();
     const notificationId = buildNotificationId(dose.id);
     const medName = dose?.medicine?.name || 'Medicine';
     const scheduleLabel = moment(dose.scheduledAt).format('h:mm A');
 
-    await notifee.createTriggerNotification(
+    await schedule(
       {
         id: notificationId,
         title: `${medName} dose time`,
@@ -88,37 +87,28 @@ export async function syncMedicineDoseNotifications({ childId, upcoming = [], mi
         data: {
           type: 'reminder_medicine',
           doseId: String(dose.id),
-          childId: String(childId),
+          childId: String(dose.childId),
           medicineId: dose?.medicine?.id ? String(dose.medicine.id) : '',
         },
         android: {
+          onlyAlertOnce: true,
           channelId: 'general',
           smallIcon: 'ic_launcher',
           pressAction: { id: 'default' },
         },
       },
-      {
-        type: TriggerType.TIMESTAMP,
-        timestamp: fireAtMs,
-      }
+      fireAtMs
     );
   }
 
-  storedMap[childId] = Array.from(desiredIds);
-  await saveStoredMap(storedMap);
-
   const sentMissed = await parseStoredSet(MISSED_STORAGE_KEY);
-  const recentMissed = Array.isArray(missed)
-    ? missed.filter((dose) => {
-      if (!dose?.id) return false;
-      const ts = new Date(dose?.scheduledAt || '').getTime();
-      if (!Number.isFinite(ts)) return false;
-      return ts <= Date.now() && Date.now() - ts <= 2 * 60 * 60 * 1000; // alert recently missed doses only
-    })
-    : [];
+  const recentMissed = rows.filter(dose => {
+    const age = Date.now() - Date.parse(dose.scheduledAt);
+    return dose.status === 'MISSED' && age >= 0 && age <= 2 * 60 * 60 * 1000;
+  });
 
   for (const dose of recentMissed) {
-    if (!localAlertsEnabled()) return;
+    if (!stillActive()) return;
     const id = `med-missed-${dose.id}`;
     if (sentMissed.has(id)) continue;
     const medName = dose?.medicine?.name || 'Medicine';
@@ -129,7 +119,7 @@ export async function syncMedicineDoseNotifications({ childId, upcoming = [], mi
       data: {
         type: 'reminder_medicine_missed',
         doseId: String(dose.id),
-        childId: String(childId),
+        childId: String(dose.childId),
         medicineId: dose?.medicine?.id ? String(dose.medicine.id) : '',
       },
       android: {

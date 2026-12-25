@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import AlarmAccessNotice from '../components/Common/AlarmAccessNotice';
 import moment from 'moment';
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -173,6 +174,7 @@ export default function MedicineTabScreen({ navigation }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onPullRefresh} />}
         showsVerticalScrollIndicator={false}
       >
+        <AlarmAccessNotice channel="general" />
         <SegmentBar summary={summary} />
 
         <Text style={styles.sectionLabel}>Needs Attention</Text>

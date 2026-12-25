@@ -2,6 +2,7 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 import useTodayDoses from '../src/hooks/useTodayDoses';
 import medicineApi from '../src/api/medicineApi';
+import eventBus from '../src/utils/eventBus';
 import { buildDoseQueue } from '../src/utils/medicineTimeUtils';
 import { syncMedicineDoseNotifications } from '../src/services/medicineNotificationService';
 
@@ -24,14 +25,12 @@ afterEach(async () => {
   jest.clearAllMocks();
 });
 
-test('refresh at local midnight and queue tomorrow separately', async () => {
+test('refresh at local midnight and sync account alarms separately', async () => {
   jest.useFakeTimers({ now: new Date(2026, 11, 25, 23, 59, 59) });
   medicineApi.getToday.mockResolvedValueOnce(result(1)).mockResolvedValueOnce(result(2));
   await act(async () => { root = create(<Probe childId={10} />); });
   expect(current.upcoming).toEqual([{ id: 1 }]);
-  expect(syncMedicineDoseNotifications).toHaveBeenCalledWith({
-    childId: 10, upcoming: [{ id: 1 }, { id: 2 }], missed: [],
-  });
+  expect(syncMedicineDoseNotifications).toHaveBeenCalledWith();
   await act(async () => { jest.advanceTimersByTime(1000); });
   expect(current.upcoming).toEqual([{ id: 2 }]);
 });
@@ -55,4 +54,13 @@ test('a selected dose never defaults to an earlier missed dose or a replacement'
   expect(buildDoseQueue(medicines, null)[0].targetDose).toBe(earlier);
   later.status = 'TAKEN';
   expect(buildDoseQueue(medicines, 2)[0].targetDose.status).toBe('TAKEN');
+});
+
+test('a shared dose change refreshes only the relevant child', async () => {
+  medicineApi.getToday.mockResolvedValueOnce(result(1)).mockResolvedValueOnce(result(2));
+  await act(async () => { root = create(<Probe childId={10} />); });
+  await act(async () => eventBus.emit('CHILD_SYNC', { childId: 11, entity: 'dose' }));
+  expect(current.upcoming).toEqual([{ id: 1 }]);
+  await act(async () => eventBus.emit('CHILD_SYNC', { childId: 10, entity: 'dose' }));
+  expect(current.upcoming).toEqual([{ id: 2 }]);
 });

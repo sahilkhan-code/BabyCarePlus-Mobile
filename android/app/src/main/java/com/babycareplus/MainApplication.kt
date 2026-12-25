@@ -17,12 +17,16 @@ class MainApplication : Application(), ReactApplication {
       packageList = PackageList(this).packages.apply {
         add(FeedingPackage())
         add(SleepPackage())
+        add(LockedAlarmPackage())
       }
     )
   }
 
   override fun onCreate() {
     super.onCreate()
+    // The isolated boot receiver only needs the Android framework.
+    if (android.os.Build.VERSION.SDK_INT >= 28 && getProcessName().endsWith(":alarmBoot")) return
+    if (getSystemService(android.os.UserManager::class.java)?.isUserUnlocked == false) return
     loadReactNative(this)
   }
 }

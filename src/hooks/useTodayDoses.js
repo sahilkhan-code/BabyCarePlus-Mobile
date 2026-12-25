@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import medicineApi from '../api/medicineApi';
+import eventBus from '../utils/eventBus';
 import { syncMedicineDoseNotifications } from '../services/medicineNotificationService';
 
 const dayKey = (childId) => {
@@ -43,11 +44,7 @@ export default function useTodayDoses(childId) {
       });
       lastFetch.current = { key, at: Date.now() };
       try {
-        await syncMedicineDoseNotifications({
-          childId,
-          upcoming: [...upcomingRows, ...(data.notificationDoses || [])],
-          missed: missedRows,
-        });
+        await syncMedicineDoseNotifications();
       } catch (e) {
       }
     } finally {
@@ -71,6 +68,12 @@ export default function useTodayDoses(childId) {
     };
     fetchToday({ force: true });
     scheduleMidnight();
+    const onChange = event => {
+      if (event.childId === childId && ['medicine', 'dose'].includes(event.entity)) {
+        fetchToday({ force: true });
+      }
+    };
+    eventBus.on('CHILD_SYNC', onChange);
     const sub = AppState.addEventListener('change', (next) => {
       if (appState.current.match(/inactive|background/) && next === 'active') {
         scheduleMidnight();
@@ -81,9 +84,10 @@ export default function useTodayDoses(childId) {
     return () => {
       clearTimeout(timeout);
       inFlight.current = null;
+      eventBus.off('CHILD_SYNC', onChange);
       sub.remove();
     };
-  }, [fetchToday]);
+  }, [fetchToday, childId]);
 
   return {
     loading,

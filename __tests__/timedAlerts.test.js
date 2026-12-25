@@ -1,0 +1,113 @@
+import { NativeModules, Platform } from 'react-native';
+import notifee, { AlarmType, TriggerType } from '@notifee/react-native';
+import { handleFirebaseBackgroundMessage } from '../src/services/firebaseMessagingService';
+import { handleIncomingRemotePayload } from '../src/services/pushNotificationService';
+import { cancelTimedAlert, prepareTimedAlerts } from '../src/services/timedAlerts';
+import { syncReminderNotifications } from '../src/services/reminderNotificationService';
+import { pendingReminderChanges } from '../src/services/offlineQueueService';
+import { localAlertsEnabled } from '../src/services/localAlerts';
+
+jest.mock('../src/api', () => ({}));
+jest.mock('../src/services/pushNotificationService', () => ({ handleIncomingRemotePayload: jest.fn() }));
+jest.mock('../src/services/offlineQueueService', () => ({ pendingReminderChanges: jest.fn() }));
+jest.mock('../src/services/localAlerts', () => ({ localAlertsEnabled: jest.fn() }));
+
+jest.mock('react-native', () => ({
+  Platform: { OS: 'android', Version: 36 },
+  NativeModules: { LockedAlarms: { update: jest.fn() } },
+}));
+const notification = { id: 'med-dose-test', android: { channelId: 'general' } };
+const future = Date.now() + 600000;
+const exact = { type: AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE };
+const access = alarm => ({ authorizationStatus: 1, android: { alarm } });
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  Platform.OS = 'android';
+  localAlertsEnabled.mockReturnValue(true);
+  notifee.getNotificationSettings.mockResolvedValue(access(1));
+});
+
+
+test.each([[1, exact], [0, undefined]])('Android alarm access %i replaces the previous scheduler', async (allowed, alarmManager) => {
+  notifee.getNotificationSettings.mockResolvedValue(access(allowed));
+  const schedule = await prepareTimedAlerts([{ notification, trigger: allowed ? {} : { alarmManager: exact } }]);
+  await schedule(notification, future);
+  expect(notifee.cancelTriggerNotification).toHaveBeenCalledWith(notification.id);
+  expect(notifee.createTriggerNotification).toHaveBeenCalledTimes(1);
+  expect(notifee.createTriggerNotification).toHaveBeenCalledWith(notification, {
+    type: TriggerType.TIMESTAMP, timestamp: future, alarmManager,
+  });
+});
+
+test('iOS stays on the platform timestamp trigger', async () => {
+  Platform.OS = 'ios';
+  const schedule = await prepareTimedAlerts();
+  await schedule(notification, future);
+  expect(notifee.getNotificationSettings).not.toHaveBeenCalled();
+  expect(notifee.createTriggerNotification.mock.calls[0][1]).not.toHaveProperty('alarmManager');
+});
+
+test('denial during native scheduling retries once without exact access', async () => {
+  const schedule = await prepareTimedAlerts();
+  notifee.createTriggerNotification.mockRejectedValueOnce(new Error('permission'));
+  notifee.getNotificationSettings.mockResolvedValue(access(0));
+  await schedule(notification, future);
+  expect(notifee.createTriggerNotification).toHaveBeenCalledTimes(2);
+  expect(notifee.createTriggerNotification.mock.calls[1][1]).not.toHaveProperty('alarmManager');
+});
+
+test('expired alerts and disabled accounts never schedule', async () => {
+  const schedule = await prepareTimedAlerts();
+  await schedule(notification, Date.now() - 1);
+  localAlertsEnabled.mockReturnValue(false);
+  await schedule(notification, future);
+  expect(notifee.createTriggerNotification).not.toHaveBeenCalled();
+});
+
+test('a local reminder transfers to its server ID without deleting unrelated timers', async () => {
+  const id = 'pending-reminder-one';
+  const reminder = { title: 'Test', remindAt: new Date(future).toISOString() };
+  pendingReminderChanges.mockResolvedValue(new Map([[id, { id, ...reminder }]]));
+  await syncReminderNotifications();
+  const local = notifee.createTriggerNotification.mock.calls[0][0];
+  expect(local.id).toBe(id);
+  notifee.getTriggerNotifications.mockResolvedValueOnce([
+    { notification: local },
+    { notification: { id: 'diaper-x', android: { channelId: 'reminders' } } },
+  ]);
+  pendingReminderChanges.mockResolvedValue(new Map());
+  await syncReminderNotifications([{ id: 8, ...reminder }]);
+  expect(notifee.cancelNotification.mock.calls).toEqual([[id]]);
+  expect(notifee.createTriggerNotification.mock.calls[1][0].id).toBe('8');
+});
+
+test('Android leaves background notifications to Firebase and displays data-only messages once', async () => {
+  const data = { title: 'Alert', body: 'Test' };
+  await handleFirebaseBackgroundMessage({ notification: { title: 'Alert' }, data });
+  expect(handleIncomingRemotePayload).not.toHaveBeenCalled();
+  await handleFirebaseBackgroundMessage({ data });
+  expect(handleIncomingRemotePayload).toHaveBeenCalledTimes(1);
+});
+
+test('Android below 12 does not require special alarm access', async () => {
+  Platform.Version = 30;
+  try {
+    notifee.getNotificationSettings.mockResolvedValue(access(0));
+    const schedule = await prepareTimedAlerts();
+    await schedule(notification, future);
+    expect(notifee.createTriggerNotification.mock.calls[0][1].alarmManager).toEqual(exact);
+  } finally {
+    Platform.Version = 36;
+  }
+});
+
+test('the locked boot bridge only receives scheduling fields and mirrors cancellations', async () => {
+  const schedule = await prepareTimedAlerts();
+  await schedule({ ...notification, title: 'Private', body: 'Not stored' }, future);
+  await cancelTimedAlert(notification.id);
+  expect(NativeModules.LockedAlarms.update.mock.calls).toEqual([
+    [notification.id, 'general', future],
+    [notification.id, '', 0],
+  ]);
+});

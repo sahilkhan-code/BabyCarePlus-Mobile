@@ -8,13 +8,13 @@ import { useThemedStyles } from '../../context/AppThemeContext';
 
 export default function ConnectivityToast() {
   const insets = useSafeAreaInsets();
-  const { isOnline, isSyncing } = useConnectivity();
+  const { isOnline, isSyncing, pendingCount } = useConnectivity();
   const styles = useThemedStyles(createStyles);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   const isOffline = !isOnline;
-  const shouldShow = isOffline || isSyncing;
+  const shouldShow = isOffline || isSyncing || pendingCount > 0;
 
   useEffect(() => {
     Animated.timing(fadeAnim, {
@@ -29,8 +29,8 @@ export default function ConnectivityToast() {
   const backgroundColor = isOffline ? '#B91C1C' : '#1D4ED8';
 
   const message = isOffline
-    ? 'No internet. Data will sync when online.'
-    : 'Internet restored. Syncing changes...';
+    ? 'Offline. Pending changes ' + pendingCount
+    : isSyncing ? 'Syncing changes...' : pendingCount + ' pending changes. Retry in Settings.';
 
   return (
     <Animated.View

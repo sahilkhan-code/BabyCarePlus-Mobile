@@ -2,7 +2,6 @@ import React, { createContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clearAuth, getAuth, getPushToken, restoreAuth, saveAuth } from '../utils/storage';
 import { setLocalAlerts } from '../services/localAlerts';
-import { getDeviceTimezone } from '../utils/medicineTimeUtils';
 import { refreshSessionToken } from '../api/apiClients';
 import { sanitizeLegacyQueue, clearUserQueue } from '../services/offlineQueueService';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
@@ -55,7 +54,7 @@ export function AuthProvider({ children }) {
 
   const restoreSession = async () => {
     try {
-      await sanitizeLegacyQueue();
+      await sanitizeLegacyQueue().catch(error => recordError(error, { area: 'legacy_queue' }));
       const stored = await restoreAuth();
       if (!stored) return;
       const storedToken = stored.token;
@@ -77,14 +76,6 @@ export function AuthProvider({ children }) {
         setToken(storedToken);
         connectRealtime(storedToken);
         syncFcmTokenToBackend();
-        
-        try {
-          const timeZone = getDeviceTimezone();
-          if (timeZone) {
-            API.user.updatePreferences({ timeZone });
-          }
-        } catch (err) {
-        }
       }
 
       if (storedToken) {
@@ -139,14 +130,6 @@ export function AuthProvider({ children }) {
     await switchChild(res.success ? res.data[0] : null);
 
     syncFcmTokenToBackend();
-    try {
-      const timeZone = getDeviceTimezone();
-      if (timeZone) {
-        API.user.updatePreferences({ timeZone });
-      }
-    } catch (err) {
-    }
-
   };
 
   const logout = async ({ localOnly = false, deleted = false } = {}) => {

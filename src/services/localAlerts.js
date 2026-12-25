@@ -1,3 +1,4 @@
+import { NativeModules } from 'react-native';
 import notifee from '@notifee/react-native';
 import { getAuth } from '../utils/storage';
 
@@ -12,5 +13,7 @@ export function localAlertsEnabled() {
 export async function setLocalAlerts(enabled) {
   revision += 1;
   enabledFor = enabled ? getAuth()?.user.id : null;
-  if (!enabledFor) await notifee.cancelTriggerNotifications();
+  if (!enabledFor) {
+    await Promise.all([notifee.cancelTriggerNotifications(), NativeModules?.LockedAlarms?.clear()]);
+  }
 }
