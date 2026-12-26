@@ -28,7 +28,6 @@ import FeedSheet from '../../components/Common/FeedSheet';
 import SleepTrackerSheet from '../../components/Common/SleepTrackerSheet';
 import useDailyTracker from '../../hooks/useDailyTracker';
 import DiaperSheet from '../../components/Common/DiaperSheet';
-import CaregiverChatSheet from '../../components/Common/CaregiverChatSheet';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import DashboardSkeleton from '../../components/Common/DashboardSkeleton';
 import { useAppTheme, useThemedStyles } from '../../context/AppThemeContext';
@@ -143,7 +142,6 @@ export default function DashboardScreen() {
     const [feedOpen, setFeedOpen] = useState(false);
     const [sleepOpen, setSleepOpen] = useState(false);
     const [diaperOpen, setDiaperOpen] = useState(false);
-    const [chatOpen, setChatOpen] = useState(false);
 
     const age = calculateAgeText(activeChild?.dateOfBirth);
     const dashboard = useDashboardData(activeChild?.id);
@@ -395,9 +393,6 @@ export default function DashboardScreen() {
                         {age}{genderLabel ? ` · ${genderLabel}` : ''}
                     </Text>
                 </View>
-                <TouchableOpacity style={styles.chatBtn} onPress={() => setChatOpen(true)}>
-                    <Icon name="message-text-outline" size={22} color={colors.blueTheme} />
-                </TouchableOpacity>
             </View>
 
             {/* TODAY OVERVIEW */}
@@ -650,7 +645,6 @@ export default function DashboardScreen() {
                 </>
             ) : null}
 
-            <CaregiverChatSheet visible={chatOpen} onClose={() => setChatOpen(false)} />
         </ScrollView>
     );
 }
@@ -699,15 +693,6 @@ const createStyles = (colors) => StyleSheet.create({
         fontSize: Fonts.size.font12,
         color: Colors.grey69,
     },
-    chatBtn: {
-        width: hp(40),
-        height: hp(40),
-        borderRadius: hp(20),
-        backgroundColor: Colors.blue2FF || '#EFF6FF',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-
     overviewCard: {
         backgroundColor: Colors.whiteFF,
         borderRadius: wp(18),
