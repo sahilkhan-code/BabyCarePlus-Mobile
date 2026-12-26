@@ -31,6 +31,12 @@ export const formatMedicineTime = (scheduledAt, format = 'h:mm A') => {
     return moment(scheduledAt).format(format);
 };
 
+// Always show the local date. A time alone is ambiguous for tomorrow's dose.
+export const formatNextDose = scheduledAt => {
+    if (!scheduledAt || !Number.isFinite(new Date(scheduledAt).getTime())) return '-';
+    return formatMedicineTime(scheduledAt, 'D MMM') + '\n' + formatMedicineTime(scheduledAt);
+};
+
 /**
  * Format a medicine dose date for history display.
  *
@@ -147,7 +153,8 @@ export const getStatusLabel = (status) => {
     const labels = {
         TAKEN: 'Taken',
         MISSED: 'Missed',
-        UPCOMING: 'Upcoming',
+        // The API keeps the same status during the grace period after the due time.
+        UPCOMING: 'Pending',
         SKIPPED: 'Skipped',
     };
     return labels[status] || status || 'Unknown';

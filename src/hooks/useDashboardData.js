@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import API from '../api';
 
 export default function useDashboardData(childId) {
@@ -42,10 +42,6 @@ export default function useDashboardData(childId) {
       setData(p => ({ ...p, loading: false }));
     }
   }, [childId]);
-
-  useEffect(() => {
-    fetchAll();
-  }, [fetchAll]);
 
   return {
     ...data,

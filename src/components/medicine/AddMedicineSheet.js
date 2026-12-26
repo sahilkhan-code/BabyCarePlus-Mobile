@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Image,
@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import ImagePicker from 'react-native-image-crop-picker';
+import { pickMedicinePhoto } from '../../utils/pickMedicinePhoto';
 import LinearGradient from 'react-native-linear-gradient';
 import resolveMediaUri from '../../utils/resolveMediaUri';
 import { getDeviceTimezone } from '../../utils/medicineTimeUtils';
@@ -107,7 +107,9 @@ export default function AddMedicineSheet({ visible, onClose, childId, onSaved, e
   const [optionalOpen, setOptionalOpen] = useState(false);
   const [doctorName, setDoctorName] = useState('');
   const [notes, setNotes] = useState('');
-  const [photoUrl, setPhotoUrl] = useState('');
+  const [selectedPhoto, setSelectedPhoto] = useState(null);
+  const photoUri = selectedPhoto?.uri || resolveMediaUri(editingMedicine?.photoUrl);
+  const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [pickerIdx, setPickerIdx] = useState(-1);
 
@@ -137,7 +139,7 @@ export default function AddMedicineSheet({ visible, onClose, childId, onSaved, e
     setOptionalOpen(false);
     setDoctorName('');
     setNotes('');
-    setPhotoUrl('');
+    setSelectedPhoto(null);
     setSaving(false);
     setPickerIdx(-1);
   };
@@ -187,31 +189,39 @@ export default function AddMedicineSheet({ visible, onClose, childId, onSaved, e
 
     setDoctorName(editingMedicine?.doctorName || '');
     setNotes(editingMedicine?.notes || '');
-    setPhotoUrl(editingMedicine?.photoUrl || '');
+    setSelectedPhoto(null);
     setOptionalOpen(!!(editingMedicine?.doctorName || editingMedicine?.notes || editingMedicine?.photoUrl));
     setSaving(false);
     setPickerIdx(-1);
   }, [editingMedicine]);
 
   const open = () => Animated.timing(anim, { toValue: 1, duration: 220, useNativeDriver: true }).start();
-  const close = () =>
+  const close = () => {
+    if (savingRef.current) return;
+    dismiss();
+  };
+  const dismiss = () =>
     Animated.timing(anim, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => {
+      savingRef.current = false;
       resetForm();
       if (onClose) onClose();
     });
 
   useEffect(() => {
-    if (visible) {
+    if (visible && !savingRef.current) {
       hydrateFromMedicine();
     }
   }, [visible, hydrateFromMedicine]);
 
   const onPickPhoto = async () => {
     try {
-      const img = await ImagePicker.openPicker({ mediaType: 'photo', compressImageQuality: 0.8 });
-      const uri = String(img.path || '').startsWith('file://') ? img.path : `file://${img.path}`;
-      setPhotoUrl(uri);
-    } catch (e) {
+      const photo = await pickMedicinePhoto();
+      if (photo) setSelectedPhoto(photo);
+    } catch (error) {
+      showAlert({
+        title: 'Cannot attach photo',
+        message: error instanceof RangeError ? error.message : 'Check photo access or choose another image.',
+      });
     }
   };
 
@@ -249,7 +259,6 @@ export default function AddMedicineSheet({ visible, onClose, childId, onSaved, e
       return false;
     }
 
-    setSaving(true);
     const payload = {
       childId,
       name: name.trim(),
@@ -261,11 +270,9 @@ export default function AddMedicineSheet({ visible, onClose, childId, onSaved, e
       durationDays: Number(resolvedDuration),
       doctorName: doctorName.trim() || null,
       notes: notes.trim() || null,
-      photoUrl: photoUrl || null,
     };
-    const isLocalPhoto = !!photoUrl && !String(photoUrl).startsWith('/uploads/') && !String(photoUrl).startsWith('http');
     let res;
-    if (isLocalPhoto) {
+    if (selectedPhoto) {
       const formData = new FormData();
       formData.append('childId', String(payload.childId));
       formData.append('name', payload.name);
@@ -277,11 +284,7 @@ export default function AddMedicineSheet({ visible, onClose, childId, onSaved, e
       formData.append('durationDays', String(payload.durationDays));
       formData.append('doctorName', payload.doctorName || '');
       formData.append('notes', payload.notes || '');
-      formData.append('photo', {
-        uri: photoUrl,
-        name: `medicine_${Date.now()}.jpg`,
-        type: 'image/jpeg',
-      });
+      formData.append('photo', selectedPhoto);
 
       res = isEditing
         ? await medicineApi.updateMedicine(editingMedicine.id, formData, { multipart: true })
@@ -292,14 +295,32 @@ export default function AddMedicineSheet({ visible, onClose, childId, onSaved, e
         : await medicineApi.createMedicine(payload);
     }
 
-    setSaving(false);
-
     if (!res?.success) {
       showAlert({ title: 'Save failed', message: res?.error || 'Unable to save medicine.' });
       return false;
     }
-    if (onSaved) await onSaved();
     return true;
+  };
+
+  const submit = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    let saved = false;
+    try {
+      saved = await save();
+      if (saved) await onSaved?.();
+    } catch {
+      showAlert(saved
+        ? { title: 'Medicine saved', message: 'Refresh the list to see the changes.' }
+        : { title: 'Save failed', message: 'Check the medicine list before retrying.' });
+    } finally {
+      if (saved) dismiss();
+      else {
+        savingRef.current = false;
+        setSaving(false);
+      }
+    }
   };
 
   const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [hp(620), 0] });
@@ -478,19 +499,19 @@ export default function AddMedicineSheet({ visible, onClose, childId, onSaved, e
                   addStyle={styles.notesInputText}
                   addStyleContainer={styles.notesInputWrap}
                 />
-                <TouchableOpacity style={styles.photoBtn} onPress={onPickPhoto}>
-                  <Text style={styles.photoBtnText}>Add Prescription Photo</Text>
+                <TouchableOpacity style={styles.photoBtn} disabled={saving} onPress={onPickPhoto}>
+                  <Text style={styles.photoBtnText}>{photoUri ? 'Change Prescription Photo' : 'Add Prescription Photo'}</Text>
                 </TouchableOpacity>
-                {photoUrl ? <Image source={{ uri: resolveMediaUri(photoUrl) }} style={styles.photoPreview} /> : null}
+                {photoUri ? (
+                  <Image source={{ uri: photoUri }} resizeMode="contain" style={styles.photoPreview}
+                    accessibilityLabel="Prescription photo preview" />
+                ) : null}
               </View>
             ) : null}
 
             <TouchableOpacity
               disabled={saving}
-              onPress={async () => {
-                const ok = await save();
-                if (ok) close();
-              }}
+              onPress={submit}
               style={styles.saveWrap}
             >
               <LinearGradient colors={[colors.mint, colors.mintDark]} style={styles.saveBtn}>

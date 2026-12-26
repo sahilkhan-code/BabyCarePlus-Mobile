@@ -51,7 +51,6 @@
             android:name=".feeding.FeedingService"
             android:foregroundServiceType="mediaPlayback"
             android:exported="false" />
-        <receiver android:name=".feeding.FeedingStopReceiver" />
         <receiver
             android:name=".LockedAlarmReceiver"
             android:directBootAware="true"
@@ -67,6 +66,5 @@
             android:name=".sleep.SleepService"
             android:foregroundServiceType="mediaPlayback"
             android:exported="false" />
-        <receiver android:name=".sleep.SleepStopReceiver" />
     </application>
 </manifest>

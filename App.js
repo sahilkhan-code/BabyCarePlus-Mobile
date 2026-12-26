@@ -23,8 +23,6 @@ import RNBootSplash from 'react-native-bootsplash';
 
 import { FeedRunningProvider } from './src/context/FeedRunningContext';
 import { SleepRunningProvider } from './src/context/SleepRunningContext';
-import FeedingLiveToast from './src/components/FeedingLiveToast';
-import SleepLiveToast from './src/components/SleepLiveToast';
 import VersionUpdateModal from './src/components/Common/VersionUpdateModal';
 import { checkVersionUpdate } from './src/services/versionControlService';
 import {
@@ -358,13 +356,6 @@ function AppWithModals() {
         </NavigationContainer>
         <ConnectivityToast />
       </ConnectivityProvider>
-
-      {token && isUnlocked && activeChild?.id != null ? (
-        <>
-          <FeedingLiveToast navigation={navigationRef} childId={activeChild.id} />
-          <SleepLiveToast navigation={navigationRef} childId={activeChild.id} />
-        </>
-      ) : null}
 
       <GlobalLoader visible={loading} message={message} />
 

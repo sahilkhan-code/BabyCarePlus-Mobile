@@ -20,14 +20,14 @@ function CarouselCard({ card, onPress }) {
       title: card?.medicine?.name || 'Missed dose',
       sub: buildSubText(card?.medicine, 'Needs attention'),
       meta: `MISSED · ${moment(card?.scheduledAt).fromNow()}`,
-      cta: 'Give Now ->',
+      cta: 'View dose ->',
     },
     UPCOMING: {
       colors: [colors.blue, '#2D65D8'],
-      title: card?.medicine?.name || 'Upcoming dose',
-      sub: buildSubText(card?.medicine, 'Upcoming'),
+      title: card?.medicine?.name || 'Pending dose',
+      sub: buildSubText(card?.medicine, 'Pending'),
       meta: `DUE · ${moment(card?.scheduledAt).format('h:mm A')}`,
-      cta: 'Ready ->',
+      cta: 'View dose ->',
     },
     ALL_GOOD: {
       colors: [colors.mint, colors.mintDark],

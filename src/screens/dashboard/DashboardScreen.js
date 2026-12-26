@@ -19,8 +19,11 @@ import ActionButton from '../../components/Common/ActionButton';
 import images from '../../utils/images';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import moment from 'moment';
+import { formatNextDose } from '../../utils/medicineTimeUtils';
 import Colors from '../../theme/colors';
 import Fonts from '../../theme/fonts';
+import { FeedRunningContext } from '../../context/FeedRunningContext';
+import { SleepRunningContext } from '../../context/SleepRunningContext';
 import FeedSheet from '../../components/Common/FeedSheet';
 import SleepTrackerSheet from '../../components/Common/SleepTrackerSheet';
 import useDailyTracker from '../../hooks/useDailyTracker';
@@ -132,6 +135,10 @@ export default function DashboardScreen() {
     const { colors } = useAppTheme();
     const styles = useThemedStyles(createStyles);
 
+    const feed = useContext(FeedRunningContext);
+    const sleep = useContext(SleepRunningContext);
+    const feeding = feed.running && feed.childId === activeChild?.id;
+    const sleeping = sleep.running && sleep.childId === activeChild?.id;
     const tracker = useDailyTracker();
     const [feedOpen, setFeedOpen] = useState(false);
     const [sleepOpen, setSleepOpen] = useState(false);
@@ -219,7 +226,7 @@ export default function DashboardScreen() {
         return [
             {
                 key: 'feeding',
-                title: 'Last Feeding',
+                title: feeding ? 'Nursing' : 'Last Feeding',
                 icon: images['feeding-bottle'],
 
                 bgColor: '#EDF7FF',
@@ -228,11 +235,11 @@ export default function DashboardScreen() {
                 primaryColor: '#2B8CF6',
                 secondaryColor: '#7AA9D9',
 
-                line1: last.feedAt
+                line1: feeding ? (feed.paused ? 'Paused' : 'Ongoing') : last.feedAt
                     ? moment(last.feedAt).format('h:mm A')
                     : '--',
 
-                line2: last.feedAt
+                line2: feeding ? 'Tap to open' : last.feedAt
                     ? timeAgo(last.feedAt, 'past')
                     : 'No feeding yet',
 
@@ -241,7 +248,7 @@ export default function DashboardScreen() {
 
             {
                 key: 'sleep',
-                title: 'Last Nap',
+                title: sleeping ? 'Sleep' : 'Last Nap',
                 icon: images.sleeping,
 
                 bgColor: '#F4F0FF',
@@ -250,9 +257,9 @@ export default function DashboardScreen() {
                 primaryColor: '#7C5CFF',
                 secondaryColor: '#A293D6',
 
-                line1: sleepToday || 'No sleep yet',
+                line1: sleeping ? (sleep.paused ? 'Paused' : 'Ongoing') : sleepToday || 'No sleep yet',
 
-                line2: last.sleepAt
+                line2: sleeping ? 'Tap to open' : last.sleepAt
                     ? timeAgo(last.sleepAt, 'past')
                     : 'No sleep yet',
                 onPress: canEditCurrentChild ? () => setSleepOpen(true) : null,
@@ -299,6 +306,7 @@ export default function DashboardScreen() {
             },
         ];
     }, [
+        feeding, sleeping, feed.paused, sleep.paused,
         dashboard?.last,
         dashboard?.today,
         dashboard?.lastGrowth,
@@ -446,8 +454,8 @@ export default function DashboardScreen() {
                                 {nextMedicine.name}
                             </Text>
                             <View style={styles.medSectionTimeBox}>
-                                <Text style={[styles.medSectionTime, { color: '#F59E0B' }]}>      
-                                   At  {nextMedicine.scheduleText}
+                                <Text style={[styles.medSectionTime, { color: '#F59E0B' }]}>
+                                    {formatNextDose(nextMedicine.scheduledAt)}
                                 </Text>
                             </View>
                         </View>

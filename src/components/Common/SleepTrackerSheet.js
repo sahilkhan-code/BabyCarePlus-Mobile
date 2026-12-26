@@ -35,8 +35,11 @@ export default function SleepTrackerSheet({
     const { activeChild } = useContext(AuthContext);
 
     const {
+        recovery,
         running,
         setRunning,
+        childId: timerChildId,
+        setChildId,
         seconds,
         setSeconds,
         paused,
@@ -60,6 +63,11 @@ export default function SleepTrackerSheet({
             try {
                 if (!SleepModule) return;
                 const res = await SleepModule.getCurrentTimer();
+                if (res?.running && timerChildId && timerChildId !== activeChild?.id) {
+                    showAlert({ title: 'Sleep timer in use', message: 'Return to the child who started the timer.' });
+                    onClose();
+                    return;
+                }
                 if (res?.running) {
                     setRunning(true);
                     const s = res.seconds || 0;
@@ -77,6 +85,8 @@ export default function SleepTrackerSheet({
         sync();
     }, [
         visible,
+        timerChildId,
+        activeChild?.id,
         setPaused,
         setPausedAtMs,
         setRunning,
@@ -92,7 +102,7 @@ export default function SleepTrackerSheet({
         starting.current = true;
         try {
             const current = await SleepModule?.getCurrentTimer();
-            if (current?.running) {
+            if (current?.running || recovery?.blocked) {
                 showAlert({ title: 'Sleep timer in use', message: 'Check the selected child before starting another timer.' });
                 return;
             }
@@ -102,6 +112,7 @@ export default function SleepTrackerSheet({
 
             if (res.success) {
                 const id = res.data.data.id;
+                setChildId(activeChild.id);
                 setSessionId(id);
                 setRunning(true);
                 setPaused(false);
@@ -126,11 +137,11 @@ export default function SleepTrackerSheet({
     };
 
     const stopSleep = async () => {
-        if (!sessionId) return;
+        if (!sessionId || (timerChildId && timerChildId !== activeChild?.id)) return;
 
         try {
             const native = await SleepModule?.getCurrentTimer();
-            if (native?.running && native.sessionId !== sessionId) {
+            if (SleepModule && (!native?.running || native.sessionId !== sessionId)) {
                 showAlert({ title: 'Timer changed', message: 'Reopen the sleep tracker to check the active session.' });
                 return;
             }
@@ -233,7 +244,9 @@ export default function SleepTrackerSheet({
                         }}
                     />
                     <Text style={styles.statusText}>
-                        {running ? (paused ? 'Paused' : 'Sleeping') : 'Ready'}
+                        {recovery?.failed ? 'Timer backup unavailable. Keep the app open.'
+                            : recovery?.recovered && paused ? 'Interrupted. Check the restored time.'
+                                : running ? (paused ? 'Paused' : 'Sleeping') : 'Ready'}
                     </Text>
                 </View>
 

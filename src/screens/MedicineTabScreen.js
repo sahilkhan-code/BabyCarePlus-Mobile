@@ -47,7 +47,7 @@ function SegmentBar({ summary }) {
         <Text style={[styles.legendItem, { color: colors.mintDark }]}>{summary.taken || 0} Taken</Text>
         <Text style={[styles.legendItem, { color: colors.red }]}>{summary.missed || 0} Missed</Text>
         <Text style={[styles.legendItem, { color: colors.orange }]}>{summary.skipped || 0} Skipped</Text>
-        <Text style={[styles.legendItem, { color: colors.t3 }]}>{summary.upcoming || 0} Upcoming</Text>
+        <Text style={[styles.legendItem, { color: colors.t3 }]}>{summary.upcoming || 0} Pending</Text>
       </View>
     </View>
   );

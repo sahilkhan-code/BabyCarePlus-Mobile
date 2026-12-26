@@ -86,6 +86,7 @@ export function flushOfflineQueue() {
     const queue = await readQueue(key);
     let synced = 0;
     let remindersChanged = false;
+    let retryable = false;
     const blocked = new Set();
     for (let index = 0; index < queue.length && userId === currentId();) {
       const entry = queue[index];
@@ -106,7 +107,10 @@ export function flushOfflineQueue() {
         });
       } catch (error) {
         if (method !== 'delete' || error.status !== 404) {
-          if (![400, 403, 404, 409, 422].includes(error.status)) break;
+          if (![400, 403, 404, 409, 422].includes(error.status)) {
+            retryable = error.status == null || error.status === 408 || error.status >= 500;
+            break;
+          }
           if (method !== 'post') blocked.add(url);
           index += 1;
           continue;
@@ -117,6 +121,6 @@ export function flushOfflineQueue() {
       await AsyncStorage.setItem(key, JSON.stringify(queue));
       synced += 1;
     }
-    return { synced, failed: queue.length, remindersChanged };
+    return { synced, failed: queue.length, remindersChanged, retryable };
   });
 }

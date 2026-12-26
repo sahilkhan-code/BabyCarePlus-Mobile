@@ -116,18 +116,11 @@ android {
             keyPassword 'android'
         }
         release {
-            if (project.hasProperty('MYAPP_UPLOAD_STORE_FILE')) {
-                storeFile file(MYAPP_UPLOAD_STORE_FILE)
-                storePassword MYAPP_UPLOAD_STORE_PASSWORD
-                keyAlias MYAPP_UPLOAD_KEY_ALIAS
-                keyPassword MYAPP_UPLOAD_KEY_PASSWORD
-            } else {
-                // Fallback to debug keystore if property configurations are not set.
-                storeFile file('debug.keystore')
-                storePassword 'android'
-                keyAlias 'androiddebugkey'
-                keyPassword 'android'
-            }
+            def path = project.findProperty('MYAPP_UPLOAD_STORE_FILE')
+            if (path) storeFile file(path)
+            storePassword project.findProperty('MYAPP_UPLOAD_STORE_PASSWORD')
+            keyAlias project.findProperty('MYAPP_UPLOAD_KEY_ALIAS')
+            keyPassword project.findProperty('MYAPP_UPLOAD_KEY_PASSWORD')
         }
     }
     buildTypes {
@@ -141,6 +134,31 @@ android {
             debuggable false
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
+    }
+}
+
+// The private staging copy has a separate application ID and its own signing configuration.
+if (android.defaultConfig.applicationId == 'com.babycareplus') {
+    def constantsFile = file('../../src/utils/constants.js')
+    def signing = android.signingConfigs.release
+    def verifyProduction = tasks.register('verifyProduction') {
+        doLast {
+            def origin = (constantsFile.text =~ /(?m)^const PRODUCTION_ORIGIN = '(https:\/\/[a-z0-9.-]+)';$/)
+            if (!origin.find() || origin.group(1) =~ /ngrok|localhost|staging|babycare-stg|\.invalid$/) {
+                throw new GradleException('Set the approved HTTPS production API origin in src/utils/constants.js.')
+            }
+            if (signing.storeFile == null || !signing.storeFile.isFile() || !signing.storePassword?.trim() ||
+                    !signing.keyAlias?.trim() || !signing.keyPassword?.trim()) {
+                throw new GradleException('Supply all four external MYAPP_UPLOAD_* signing properties.')
+            }
+            if (signing.storeFile.canonicalFile.toPath().startsWith(rootDir.parentFile.canonicalFile.toPath()) ||
+                    signing.keyAlias.equalsIgnoreCase('androiddebugkey')) {
+                throw new GradleException('Use a production upload key outside the repository.')
+            }
+        }
+    }
+    tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+        dependsOn verifyProduction
     }
 }
 

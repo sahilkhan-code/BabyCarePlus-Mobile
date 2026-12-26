@@ -6,6 +6,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { flushOfflineQueue, getOfflineQueueCount } from '../services/offlineQueueService';
 
 const ConnectivityContext = createContext(null);
+const RETRY_DELAYS_MS = [3000, 10000, 30000];
 
 export function ConnectivityProvider({ children }) {
   const [isOnline, setIsOnline] = useState(true);
@@ -19,7 +20,9 @@ export function ConnectivityProvider({ children }) {
     let syncing = false;
     let connected = false;
     let refreshAgain = false;
-    const sync = async () => {
+    let retryTimer;
+    const sync = async (attempt = 0) => {
+      clearTimeout(retryTimer);
       if (!active || !userId || !connected) return;
       if (syncing) {
         refreshAgain = true;
@@ -33,6 +36,10 @@ export function ConnectivityProvider({ children }) {
         const result = await flushOfflineQueue();
         if (active && result.synced) eventBus.emit('OFFLINE_SYNCED', result);
         if (active) setPendingCount(result.failed);
+        // Wi-Fi can report connected before the API is reachable.
+        if (active && connected && result.retryable && attempt < RETRY_DELAYS_MS.length) {
+          retryTimer = setTimeout(() => sync(attempt + 1), RETRY_DELAYS_MS[attempt]);
+        }
       } catch {
         // Keep the last known count until storage is available.
       } finally {
@@ -60,6 +67,7 @@ export function ConnectivityProvider({ children }) {
       if (connected) {
         sync();
       } else {
+        clearTimeout(retryTimer);
         const count = await getOfflineQueueCount().catch(() => null);
         if (active && !connected && count !== null) setPendingCount(count);
       }
@@ -69,6 +77,7 @@ export function ConnectivityProvider({ children }) {
     });
     return () => {
       active = false;
+      clearTimeout(retryTimer);
       retry.current = null;
       appState.remove();
       eventBus.off('QUEUE_CHANGED', changed);

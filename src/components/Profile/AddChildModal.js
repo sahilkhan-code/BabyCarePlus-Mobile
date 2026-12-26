@@ -6,7 +6,6 @@ import {
     TouchableOpacity,
     Image,
     StyleSheet,
-    Platform,
     ScrollView,
 } from 'react-native';
 
@@ -14,7 +13,7 @@ import AppInput from '../Common/AppInput';
 import API from '../../api';
 import AppDatePicker from '../Common/AppDatePicker';
 import AppDropdown from '../Common/AppDropdown';
-import ImagePicker from 'react-native-image-crop-picker';
+import { pickProfilePhoto } from '../../utils/pickProfilePhoto';
 import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
 import { hp, wp } from '../Common/HeightWidthRation';
@@ -49,7 +48,7 @@ export default function AddChildModal({
     useEffect(() => {
         if (editChild && visible) {
             setName(editChild.name || '');
-            setGender(editChild.gender || '');
+            setGender((editChild.gender || '').toUpperCase());
             setDob(editChild.dateOfBirth?.split('T')[0] || '');
             setProfileImage(null);
             setExistingImageUri(
@@ -83,20 +82,8 @@ export default function AddChildModal({
     };
 
     const pickImage = async () => {
-        try {
-            const img = await ImagePicker.openPicker({
-                width: 300,
-                height: 300,
-                cropping: true,
-                compressImageQuality: 0.7,
-            });
-
-            setProfileImage({
-                uri: img.path,
-                type: img.mime,
-                name: `child_${Date.now()}.jpg`,
-            });
-        } catch (e) { }
+      const photo = await pickProfilePhoto();
+      if (photo) setProfileImage(photo);
     };
 
     const saveChild = async () => {
@@ -106,63 +93,19 @@ export default function AddChildModal({
         }
 
         try {
-            let res;
-
-            if (editChild) {
-                // Avoid sending profilePic null on edit when image was not changed.
-                if (profileImage?.uri) {
-                    const formData = new FormData();
-                    formData.append('name', name);
-                    formData.append('gender', gender);
-                    formData.append('dateOfBirth', dob);
-                    formData.append('medicalId', medicalId || '');
-                    formData.append('insuranceNumber', insuranceNumber || '');
-                    formData.append('doctorName', doctorName || '');
-                    formData.append('doctorPhone', doctorPhone || '');
-                    formData.append('doctorAddress', doctorAddress || '');
-                    formData.append('profilePic', {
-                        uri:
-                            Platform.OS === 'ios' && !profileImage.uri.startsWith('file://')
-                                ? `file://${profileImage.uri}`
-                                : profileImage.uri,
-                        type: profileImage.type || 'image/jpeg',
-                        name: profileImage.name || `child_${Date.now()}.jpg`,
-                    });
-                    res = await API.children.update(editChild.id, formData, { multipart: true });
-                } else {
-                    res = await API.children.update(editChild.id, {
-                        name,
-                        gender,
-                        dateOfBirth: dob,
-                        medicalId,
-                        insuranceNumber,
-                        doctorName,
-                        doctorPhone,
-                        doctorAddress,
-                    });
-                }
-            } else {
-                const formData = new FormData();
-                formData.append('name', name);
-                formData.append('gender', gender);
-                formData.append('dateOfBirth', dob);
-                formData.append('medicalId', medicalId || '');
-                formData.append('insuranceNumber', insuranceNumber || '');
-                formData.append('doctorName', doctorName || '');
-                formData.append('doctorPhone', doctorPhone || '');
-                formData.append('doctorAddress', doctorAddress || '');
-                if (profileImage?.uri) {
-                    formData.append('profilePic', {
-                        uri:
-                            Platform.OS === 'ios' && !profileImage.uri.startsWith('file://')
-                                ? `file://${profileImage.uri}`
-                                : profileImage.uri,
-                        type: profileImage.type || 'image/jpeg',
-                        name: profileImage.name || `child_${Date.now()}.jpg`,
-                    });
-                }
-                res = await API.children.add(formData);
+            const fields = {
+                name, gender, dateOfBirth: dob, medicalId, insuranceNumber,
+                doctorName, doctorPhone, doctorAddress,
+            };
+            const multipart = !!profileImage || !editChild;
+            const data = multipart ? new FormData() : fields;
+            if (multipart) {
+                Object.entries(fields).forEach(([key, value]) => data.append(key, value || ''));
+                if (profileImage) data.append('profilePic', profileImage);
             }
+            const res = editChild
+                ? await API.children.update(editChild.id, data, { multipart })
+                : await API.children.add(data);
 
             if (res.success) {
                 onAdded();

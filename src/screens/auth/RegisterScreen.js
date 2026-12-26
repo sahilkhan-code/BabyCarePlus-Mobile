@@ -17,7 +17,7 @@ import { showAlert } from '../../context/AlertContext';
 import SuccessModal from '../../components/Common/SuccessModal';
 import { useNavigation } from '@react-navigation/native';
 
-import ImagePicker from 'react-native-image-crop-picker';
+import { pickProfilePhoto } from '../../utils/pickProfilePhoto';
 import images from '../../utils/images';
 import { hp, wp } from '../../components/Common/HeightWidthRation';
 import { useLoader } from '../../context/LoaderContext';
@@ -50,22 +50,8 @@ export default function RegisterScreen() {
 
   /* ---------------- PICK IMAGE ---------------- */
   const pickImage = async () => {
-    try {
-      const image = await ImagePicker.openPicker({
-        width: 300,
-        height: 300,
-        cropping: true,
-        compressImageQuality: 0.7,
-        mediaType: 'photo',
-      });
-
-      setProfileImage({
-        uri: `file://${image.path}`,
-        type: image.mime,
-        name: `profile_${Date.now()}.jpg`,
-      });
-    } catch (e) {
-    }
+    const photo = await pickProfilePhoto();
+    if (photo) setProfileImage(photo);
   };
 
   /* ---------------- REGISTER ---------------- */

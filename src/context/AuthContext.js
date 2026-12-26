@@ -109,6 +109,21 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const updatePhoto = async photo => {
+    const owner = getAuth()?.user.id;
+    if (!owner) return;
+    const data = new FormData();
+    data.append('profilePic', photo);
+    const result = await API.user.updatePhoto(data);
+    const current = getAuth();
+    if (current?.user.id !== owner) return;
+    const profilePic = result.data?.data?.profilePic;
+    if (!result.success || !profilePic) throw new Error('Photo upload failed');
+    const updated = { ...current.user, profilePic };
+    await saveAuth(updated, current.token, current.refreshToken);
+    if (getAuth()?.user === updated) setUser(updated);
+  };
+
   const login = async (userData, tokenValue, refreshToken) => {
     const [storedPin, storedAppLockEnabled, biometric] = await Promise.all([
       getPin(), isAppLockEnabled(), isBiometricEnabled(),
@@ -270,6 +285,7 @@ export function AuthProvider({ children }) {
         biometricEnabled,
         enableBiometric,
         login,
+        updatePhoto,
         logout,
         switchChild,
         setLockReady,

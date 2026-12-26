@@ -11,6 +11,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import moment from 'moment';
+import { getStatusLabel } from '../utils/medicineTimeUtils';
+import { confirmEarlyDose } from '../utils/confirmEarlyDose';
 import { AuthContext } from '../context/AuthContext';
 import { showAlert } from '../context/AlertContext';
 import { canEditChildData } from '../utils/childPermissions';
@@ -37,6 +39,7 @@ export default function MedicineHistoryScreen({ route }) {
   const [nextPage, setNextPage] = useState(null);
   const [saving, setSaving] = useState(false);
   const request = useRef(0);
+  const updating = useRef(false);
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [editingId, setEditingId] = useState('');
@@ -81,17 +84,24 @@ export default function MedicineHistoryScreen({ route }) {
   };
 
   const applyStatus = async (item, nextStatus) => {
-    const payload = { status: nextStatus, expectedStatus: item.status, expectedScheduledAt: item.scheduledAt };
-    if (nextStatus === 'TAKEN') {
-      payload.givenAt = new Date().toISOString();
+    if (!canEdit || updating.current || item.status === nextStatus) return;
+    updating.current = true;
+    try {
+      if (!await confirmEarlyDose(item, nextStatus, item.medicine?.name, activeChild?.name)) return;
+      const payload = { status: nextStatus, expectedStatus: item.status, expectedScheduledAt: item.scheduledAt };
+      if (nextStatus === 'TAKEN') {
+        payload.givenAt = new Date().toISOString();
+      }
+      const res = await medicineApi.updateDose(item.id, payload);
+      if (!res?.success) {
+        if (res?.status === 409) load();
+        showAlert({ title: 'Update Failed', message: res?.error || 'Unable to update status.' });
+        return;
+      }
+      await clearDose(item);
+    } finally {
+      updating.current = false;
     }
-    const res = await medicineApi.updateDose(item.id, payload);
-    if (!res?.success) {
-      if (res?.status === 409) load();
-      showAlert({ title: 'Update Failed', message: res?.error || 'Unable to update status.' });
-      return;
-    }
-    await clearDose(item);
   };
 
   const saveNote = async (item) => {
@@ -147,7 +157,7 @@ export default function MedicineHistoryScreen({ route }) {
               <Text style={styles.nameText}>{item?.medicine?.name || 'Medicine'}</Text>
             </View>
             <View style={[styles.statusPill, { backgroundColor: `${rowColor}22` }]}>
-              <Text style={[styles.statusText, { color: rowColor }]}>{item.status}</Text>
+              <Text style={[styles.statusText, { color: rowColor }]}>{getStatusLabel(item.status).toUpperCase()}</Text>
             </View>
           </View>
 
@@ -226,7 +236,7 @@ export default function MedicineHistoryScreen({ route }) {
               style={[styles.filterChip, active && styles.filterChipActive]}
               onPress={() => setStatusFilter(status)}
             >
-              <Text style={[styles.filterText, active && styles.filterTextActive]}>{status}</Text>
+              <Text style={[styles.filterText, active && styles.filterTextActive]}>{getStatusLabel(status).toUpperCase()}</Text>
             </TouchableOpacity>
           );
         })}

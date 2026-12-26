@@ -18,7 +18,8 @@ import resolveMediaUri from '../utils/resolveMediaUri';
 import { showAlert } from '../context/AlertContext';
 import { AuthContext } from '../context/AuthContext';
 import { canEditChildData } from '../utils/childPermissions';
-import { buildDoseQueue } from '../utils/medicineTimeUtils';
+import { buildDoseQueue, getStatusLabel } from '../utils/medicineTimeUtils';
+import { confirmEarlyDose } from '../utils/confirmEarlyDose';
 import useTodayDoses from '../hooks/useTodayDoses';
 import SwipeToGive from '../components/medicine/SwipeToGive';
 import CustomHeader from '../components/Common/CustomHeader';
@@ -135,6 +136,7 @@ export default function GiveDoseScreen({ navigation, route }) {
     if (!canEdit || saving.current || !target?.id || (status && !actionable)) return false;
     saving.current = true;
     try {
+      if (!await confirmEarlyDose(target, status, activeMedicine?.name, activeChild?.name)) return false;
       const payload = status ? {
         status, expectedStatus: target.status, expectedScheduledAt: target.scheduledAt,
       } : {};
@@ -326,7 +328,7 @@ export default function GiveDoseScreen({ navigation, route }) {
                 <View style={[styles.dot, { backgroundColor: statusColor[row.status] || colors.t3 }]} />
                 <Text style={styles.lineName} numberOfLines={1}>{row.medicineName}</Text>
                 <View style={[styles.statusPill, { backgroundColor: `${statusColor[row.status] || colors.t3}22` }]}>
-                  <Text style={[styles.statusText, { color: statusColor[row.status] || colors.t3 }]}>{row.status}</Text>
+                  <Text style={[styles.statusText, { color: statusColor[row.status] || colors.t3 }]}>{getStatusLabel(row.status).toUpperCase()}</Text>
                 </View>
               </View>
               {row.status === 'TAKEN' && (row.givenBy || row.notes) ? (

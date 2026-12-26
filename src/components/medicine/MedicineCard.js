@@ -87,11 +87,11 @@ export default function MedicineCard({ medicine, onGive, onTimeline, onLongPress
                   style={[styles.giveBtn, metrics.hasMissed && styles.giveBtnMissed]}
                   onPress={() => metrics.nextDose && onGive && onGive(metrics.nextDose, medicine)}
                 >
-                  <Text style={styles.giveBtnText}>Give -&gt;</Text>
+                  <Text style={styles.giveBtnText}>View -&gt;</Text>
                 </TouchableOpacity>
               ) : (
                 <Text style={styles.done}>
-                  {metrics.hasMissed ? 'Missed' : metrics.allDone ? 'Done' : metrics.nextDose ? 'Upcoming' : 'No doses today'}
+                  {metrics.hasMissed ? 'Missed' : metrics.allDone ? 'Done' : metrics.nextDose ? 'Pending' : 'No doses today'}
                 </Text>
               )}
             </View>

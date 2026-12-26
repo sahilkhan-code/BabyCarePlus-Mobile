@@ -1,3 +1,4 @@
+import { alreadyDelivered } from './reminderDelivery';
 import { localAlertsEnabled } from './localAlerts';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import notifee from '@notifee/react-native';
@@ -57,14 +58,15 @@ export function syncMedicineDoseNotifications() {
 
 async function applyMedicineAlerts(rows, stillActive) {
   const nowMs = Date.now();
-  const validUpcoming = rows.filter(dose =>
-    dose.status === 'UPCOMING' && Date.parse(dose.scheduledAt) > nowMs
-  );
-  const desiredIds = new Set(validUpcoming.map(dose => buildNotificationId(dose.id)));
+  const upcoming = rows.filter(dose => dose.status === 'UPCOMING');
+  const desired = new Map(upcoming.map(dose => [buildNotificationId(dose.id), Date.parse(dose.scheduledAt)]));
   const pending = await notifee.getTriggerNotifications();
-  for (const { notification } of pending) {
+  for (const { notification, trigger } of pending) {
     if (!stillActive()) return;
-    if (notification.id?.startsWith('med-dose-') && !desiredIds.has(notification.id)) {
+    if (!notification.id?.startsWith('med-dose-')) continue;
+    const at = desired.get(notification.id);
+    // Android may still be dispatching this occurrence when a foreground sync starts.
+    if (!Number.isFinite(at) || (at <= nowMs && at !== trigger?.timestamp)) {
       await cancelTimedAlert(notification.id, true);
     }
   }
@@ -72,9 +74,10 @@ async function applyMedicineAlerts(rows, stillActive) {
   if (!rows.length || !stillActive() || !(await requestPushPermission())) return;
   await ensurePushChannels();
   const schedule = await prepareTimedAlerts(pending);
-  for (const dose of validUpcoming) {
+  for (const dose of upcoming) {
     if (!stillActive()) return;
-    const fireAtMs = new Date(dose.scheduledAt).getTime();
+    const fireAtMs = Date.parse(dose.scheduledAt);
+    if (!(fireAtMs > nowMs)) continue;
     const notificationId = buildNotificationId(dose.id);
     const medName = dose?.medicine?.name || 'Medicine';
     const scheduleLabel = moment(dose.scheduledAt).format('h:mm A');
@@ -86,6 +89,7 @@ async function applyMedicineAlerts(rows, stillActive) {
         body: `Due at ${scheduleLabel}. Tap to open and log this dose.`,
         data: {
           type: 'reminder_medicine',
+          scheduledAt: dose.scheduledAt,
           doseId: String(dose.id),
           childId: String(dose.childId),
           medicineId: dose?.medicine?.id ? String(dose.medicine.id) : '',
@@ -110,19 +114,23 @@ async function applyMedicineAlerts(rows, stillActive) {
   for (const dose of recentMissed) {
     if (!stillActive()) return;
     const id = `med-missed-${dose.id}`;
-    if (sentMissed.has(id)) continue;
+    const data = {
+      type: 'reminder_medicine_missed',
+      scheduledAt: dose.scheduledAt,
+      doseId: String(dose.id),
+      childId: String(dose.childId),
+      medicineId: dose?.medicine?.id ? String(dose.medicine.id) : '',
+    };
+    if (sentMissed.has(id) || await alreadyDelivered(data)) continue;
+    if (!stillActive()) return;
     const medName = dose?.medicine?.name || 'Medicine';
     await notifee.displayNotification({
       id,
       title: `${medName} dose missed`,
       body: 'Dose is overdue. Open app to log now.',
-      data: {
-        type: 'reminder_medicine_missed',
-        doseId: String(dose.id),
-        childId: String(dose.childId),
-        medicineId: dose?.medicine?.id ? String(dose.medicine.id) : '',
-      },
+      data,
       android: {
+        onlyAlertOnce: true,
         channelId: 'general',
         smallIcon: 'ic_launcher',
         pressAction: { id: 'default' },

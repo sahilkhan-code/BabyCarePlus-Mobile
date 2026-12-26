@@ -94,6 +94,7 @@ jest.mock('react-native-bootsplash', () => ({
 
 jest.mock('react-native-linear-gradient', () => 'LinearGradient');
 jest.mock('react-native-image-crop-picker', () => ({
+  openCropper: jest.fn(),
   openPicker: jest.fn(() => Promise.reject(new Error('cancelled'))),
 }));
 jest.mock('react-native-biometrics', () => jest.fn(() => ({

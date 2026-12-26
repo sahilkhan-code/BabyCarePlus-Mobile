@@ -185,12 +185,12 @@ export default function HistoryScreen() {
     }
     if (feedRes?.success) {
       const list = feedRes?.data?.data || [];
-      setFeeding(Array.isArray(list) ? list : []);
+      setFeeding(Array.isArray(list) ? list.filter(row => row.endedAt) : []);
     }
 
     if (sleepRes?.success) {
       const list = sleepRes?.data?.data || [];
-      setSleep(Array.isArray(list) ? list : []);
+      setSleep(Array.isArray(list) ? list.filter(row => row.endedAt) : []);
     }
 
     if (diaperRes?.success) {

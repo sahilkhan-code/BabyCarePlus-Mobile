@@ -26,6 +26,10 @@ const API = {
     resetPassword: (payload) =>
       post('/auth/reset-password', payload),
 
+    updatePhoto: data => patch('/user/photo', data, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+
     getPreferences: async () => {
       const res = await get('/user/preferences');
       return res.success ? { ...res, data: res.data?.data ?? res.data } : res;

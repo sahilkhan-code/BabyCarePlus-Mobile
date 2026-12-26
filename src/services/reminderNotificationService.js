@@ -71,6 +71,7 @@ export async function syncReminderNotifications(list) {
   }
   const pending = await notifee.getTriggerNotifications();
   const schedule = await prepareTimedAlerts(pending);
+  const pendingTimes = new Map(pending.map(item => [item.notification.id, item.trigger?.timestamp]));
   for (const { notification } of pending) {
     // Only a full server snapshot can establish that an existing reminder was removed.
     if (list && notification.android?.channelId === 'reminders' &&
@@ -83,7 +84,10 @@ export async function syncReminderNotifications(list) {
     const isFuture = Number.isFinite(remindAtMs) && remindAtMs > Date.now();
 
     if (reminder?.isDone || !isFuture) {
-      await cancelReminderNotification(reminder?.id);
+      if (reminder?.isDone) await cancelReminderNotification(reminder.id);
+      else if (reminder?.id != null && pendingTimes.get(String(reminder.id)) !== remindAtMs) {
+        await cancelTimedAlert(String(reminder.id), true);
+      }
       continue;
     }
 

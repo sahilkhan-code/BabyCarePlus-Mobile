@@ -53,7 +53,7 @@ class FeedingService : Service() {
         }
 
         if (job == null) {
-            startTimer()
+            startTimer(intent?.getIntExtra("restored", -1) ?: -1)
         }
 
         return START_STICKY
@@ -61,12 +61,14 @@ class FeedingService : Service() {
 
     /* ---------------- START TIMER ---------------- */
 
-    private fun startTimer() {
+    private fun startTimer(restored: Int) {
 
         timer = ElapsedTimer(SystemClock::elapsedRealtime)
-        isPaused = false
+        if (restored >= 0) timer.restorePaused(restored)
+        longFeedAlertSent = restored >= 3600
+        isPaused = restored >= 0
         isRunning = true
-        startForeground(notifId, buildNotification("00:00"))
+        startForeground(notifId, buildNotification(format()))
 
         job = CoroutineScope(Dispatchers.Default).launch {
             while (true) {
@@ -86,10 +88,9 @@ class FeedingService : Service() {
 
                 /* 🔥 ONE-TIME LONG FEED SAFETY (60 min) */
                 if (!longFeedAlertSent && seconds >= 3600) {
-                    sendLongFeedWarning()
                     longFeedAlertSent = true
-
-                    stopSelf()
+                    pauseTimer()
+                    sendLongFeedWarning()
                 }
             }
         }
@@ -123,20 +124,12 @@ class FeedingService : Service() {
             PendingIntent.FLAG_IMMUTABLE
         )
 
-        val stopIntent = Intent(this, FeedingStopReceiver::class.java)
-        val pStop = PendingIntent.getBroadcast(
-            this,
-            1,
-            stopIntent,
-            PendingIntent.FLAG_IMMUTABLE
-        )
-
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle(if (paused) "Feeding paused" else "Feeding in progress")
             .setContentText("Duration: $time")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentIntent(pOpen)
-            .addAction(0, "STOP", pStop)
+            .addAction(0, "Open app", pOpen)
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
@@ -170,8 +163,8 @@ class FeedingService : Service() {
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
 
         val notif = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("Feeding still running")
-            .setContentText("Feeding exceeded 60 minutes. Stopping automatically.")
+            .setContentTitle("Feeding paused")
+            .setContentText("60 minutes reached. Open Nursing to save or resume.")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setAutoCancel(true)
             .build()
@@ -206,6 +199,7 @@ class FeedingService : Service() {
 
     fun resumeTimer() {
         if (!isRunning) return
+        if (longFeedAlertSent) getSystemService(NotificationManager::class.java).cancel(9999)
         timer.resume()
         isPaused = false
         updateNotification()
@@ -221,6 +215,7 @@ class FeedingService : Service() {
         sessionId = 0
         reminderMin = 0
         reminderSent = false
+        if (longFeedAlertSent) getSystemService(NotificationManager::class.java).cancel(9999)
         longFeedAlertSent = false
         super.onDestroy()
     }

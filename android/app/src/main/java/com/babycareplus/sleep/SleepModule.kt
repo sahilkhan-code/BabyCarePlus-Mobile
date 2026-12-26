@@ -10,8 +10,19 @@ class SleepModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun start(sessionId: Int) {
+        launch(sessionId, -1)
+    }
+
+    @ReactMethod
+    fun restore(sessionId: Int, seconds: Int) {
+        if (SleepService.isRunning) return
+        launch(sessionId, seconds)
+    }
+
+    private fun launch(sessionId: Int, restored: Int) {
         val intent = Intent(reactContext, SleepService::class.java)
         intent.putExtra("sessionId", sessionId)
+        intent.putExtra("restored", restored)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             reactContext.startForegroundService(intent)
         } else {

@@ -45,16 +45,17 @@ class SleepService : Service() {
         }
 
         if (job == null) {
-            startTimer()
+            startTimer(intent?.getIntExtra("restored", -1) ?: -1)
         }
         return START_STICKY
     }
 
-    private fun startTimer() {
+    private fun startTimer(restored: Int) {
         timer = ElapsedTimer(SystemClock::elapsedRealtime)
-        isPaused = false
+        if (restored >= 0) timer.restorePaused(restored)
+        isPaused = restored >= 0
         isRunning = true
-        startForeground(notifId, buildNotification("00:00:00"))
+        startForeground(notifId, buildNotification(format()))
 
         job = CoroutineScope(Dispatchers.Default).launch {
             while (true) {
@@ -83,20 +84,12 @@ class SleepService : Service() {
             PendingIntent.FLAG_IMMUTABLE
         )
 
-        val stopIntent = Intent(this, SleepStopReceiver::class.java)
-        val pStop = PendingIntent.getBroadcast(
-            this,
-            2,
-            stopIntent,
-            PendingIntent.FLAG_IMMUTABLE
-        )
-
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle(if (paused) "Sleep tracking paused" else "Sleep tracking in progress")
             .setContentText("Duration: $time")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentIntent(pOpen)
-            .addAction(0, "STOP", pStop)
+            .addAction(0, "Open app", pOpen)
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)

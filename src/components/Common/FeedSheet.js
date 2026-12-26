@@ -72,12 +72,6 @@ const formatClock = (totalSeconds) => {
   return h > 0 ? `${h}:${m}:${sec}` : `${m}:${sec}`;
 };
 
-const appendSeconds = (leftSec, rightSec, side, extraSec) => {
-  if (!extraSec || extraSec <= 0) return { leftSec, rightSec };
-  if (side === 'LEFT') return { leftSec: leftSec + extraSec, rightSec };
-  return { leftSec, rightSec: rightSec + extraSec };
-};
-
 const getApiFeedType = (feedType) => {
   if (feedType === 'Nursing') return 'Breastfeeding';
   if (feedType === 'Bottle') return 'Bottle';
@@ -87,31 +81,27 @@ const getApiFeedType = (feedType) => {
 export default function FeedSheet({ visible, onClose, onSave }) {
   const { activeChild } = useContext(AuthContext);
   const {
+    recovery,
     running,
     setRunning,
-    seconds,
-    setSeconds,
     paused,
     setPaused,
     sessionId,
     setSessionId,
-    startEpochMs,
-    setStartEpochMs,
-    pausedAtMs,
-    setPausedAtMs,
-    pausedDurationMs,
-    setPausedDurationMs,
+    childId: timerChildId,
+    setChildId,
   } = useContext(FeedRunningContext);
 
   const [feedType, setFeedType] = useState('Nursing');
-  const [currentSide, setCurrentSide] = useState('LEFT');
-  const [sideAnchorMs, setSideAnchorMs] = useState(null);
-  const [leftSecondsBase, setLeftSecondsBase] = useState(0);
-  const [rightSecondsBase, setRightSecondsBase] = useState(0);
+  const starting = useRef(false);
+  const closing = useRef(onClose);
+  closing.current = onClose;
+  const [clock, setClock] = useState(null);
+  const currentSide = clock?.side || 'LEFT';
+  const sideSecondsLive = { left: clock?.left || 0, right: clock?.right || 0 };
+  const totalSecondsLive = clock?.seconds || 0;
 
   const [amount, setAmount] = useState('');
-  const [customAmount, setCustomAmount] = useState('');
-  const [isCustomAmount, setIsCustomAmount] = useState(false);
 
   const [foodName, setFoodName] = useState('');
   const [quantity, setQuantity] = useState('');
@@ -123,7 +113,6 @@ export default function FeedSheet({ visible, onClose, onSave }) {
   const [customReminder, setCustomReminder] = useState('');
   const [isCustomReminder, setIsCustomReminder] = useState(false);
 
-  const [tick, setTick] = useState(Date.now());
 
   const foodPages = useMemo(() => {
     const pages = [];
@@ -134,55 +123,38 @@ export default function FeedSheet({ visible, onClose, onSave }) {
   }, []);
 
   useEffect(() => {
-    if (!running) return undefined;
-    const timer = setInterval(() => setTick(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, [running]);
-
-  useEffect(() => {
-    if (!visible || !activeChild?.id) return;
-
+    if ((!visible && !running) || !activeChild?.id) return;
     let cancelled = false;
-    const restore = async () => {
-      const [native, res] = await Promise.all([
-        FeedingModule.getCurrentTimer(),
-        API.feeding.getActive(activeChild.id),
-      ]);
-      if (cancelled || !res.success) return;
-      const active = res.data?.data;
-      if (native?.running && (active?.feedType !== 'BREASTFEEDING' || native.sessionId !== active.id)) {
+    const sync = async () => {
+      const native = await FeedingModule?.getCurrentTimer();
+      if (cancelled || !native) return;
+      if (!native.running) {
+        if (!starting.current && !running) setClock(null);
+        return;
+      }
+      if (!visible) {
+        if (native.sessionId === sessionId) setPaused(native.paused);
+        return;
+      }
+      if (native.sessionId !== sessionId || timerChildId !== activeChild.id || !native.side) {
         showAlert({ title: 'Nursing timer in use', message: 'Check the selected child and active timer.' });
+        closing.current();
         return;
       }
-      if (!native?.running) {
-        setLeftSecondsBase(0);
-        setRightSecondsBase(0);
-        setSideAnchorMs(null);
-        setRunning(false);
-        setSeconds(0);
-        setSessionId(null);
-        return;
-      }
-
-      const elapsed = Number(native.seconds || 0);
-      const side = active.sideStarted || 'LEFT';
-      setRunning(true);
-      setPaused(Boolean(native.paused));
-      setSeconds(elapsed);
-      setStartEpochMs(Date.now() - elapsed * 1000);
-      setPausedAtMs(native.paused ? Date.now() : null);
-      setPausedDurationMs(0);
-      setSessionId(active.id);
-      setCurrentSide(side);
+      setClock(last => last?.seconds === native.seconds && last?.side === native.side &&
+        last?.paused === native.paused ? last : native);
+      setPaused(native.paused);
       setFeedType('Nursing');
-      setLeftSecondsBase(side === 'LEFT' ? elapsed : 0);
-      setRightSecondsBase(side === 'RIGHT' ? elapsed : 0);
-      setSideAnchorMs(native.paused ? null : Date.now());
     };
-
-    restore().catch(() => {});
-    return () => { cancelled = true; };
-  }, [visible, activeChild?.id, setPaused, setPausedAtMs, setPausedDurationMs, setRunning, setSeconds, setSessionId, setStartEpochMs]);
+    sync().catch(() => {});
+    const timer = running && !paused
+      ? setInterval(() => sync().catch(() => {}), visible ? 500 : 5000)
+      : null;
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [visible, activeChild?.id, running, paused, sessionId, timerChildId, setPaused]);
 
   useEffect(() => {
     if (!running) return;
@@ -198,48 +170,15 @@ export default function FeedSheet({ visible, onClose, onSave }) {
     FeedingModule.updateReminder(min);
   }, [running, reminderMin, customReminder, isCustomReminder]);
 
-  const totalSecondsLive = useMemo(() => {
-    if (!running) return Number(seconds || 0);
-    if (!startEpochMs) return Number(seconds || 0);
-    const now = paused && pausedAtMs ? pausedAtMs : tick;
-    const elapsedMs = Math.max(0, now - startEpochMs - (pausedDurationMs || 0));
-    return Math.floor(elapsedMs / 1000);
-  }, [running, seconds, startEpochMs, paused, pausedAtMs, pausedDurationMs, tick]);
-
-  const sideSecondsLive = useMemo(() => {
-    let left = leftSecondsBase;
-    let right = rightSecondsBase;
-
-    if (running && !paused && sideAnchorMs) {
-      const extra = Math.floor((tick - sideAnchorMs) / 1000);
-      if (extra > 0) {
-        const updated = appendSeconds(left, right, currentSide, extra);
-        left = updated.leftSec;
-        right = updated.rightSec;
-      }
-    }
-
-    return { left, right };
-  }, [leftSecondsBase, rightSecondsBase, running, paused, sideAnchorMs, tick, currentSide]);
-
   const resetAll = () => {
     setRunning(false);
     setPaused(false);
-    setSeconds(0);
     setSessionId(null);
-    setStartEpochMs(null);
-    setPausedAtMs(null);
-    setPausedDurationMs(0);
-
+    setChildId(null);
     setFeedType('Nursing');
-    setCurrentSide('LEFT');
-    setSideAnchorMs(null);
-    setLeftSecondsBase(0);
-    setRightSecondsBase(0);
+    setClock(null);
 
     setAmount('');
-    setCustomAmount('');
-    setIsCustomAmount(false);
     setFoodName('');
     setQuantity('');
     setSelectedFoods([]);
@@ -251,21 +190,11 @@ export default function FeedSheet({ visible, onClose, onSave }) {
     setIsCustomReminder(false);
   };
 
-  const captureCurrentSideElapsed = () => {
-    if (!running || paused || !sideAnchorMs) return;
-    const extraSec = Math.floor((Date.now() - sideAnchorMs) / 1000);
-    if (extraSec <= 0) return;
-
-    if (currentSide === 'LEFT') {
-      setLeftSecondsBase((v) => v + extraSec);
-    } else {
-      setRightSecondsBase((v) => v + extraSec);
-    }
-    setSideAnchorMs(Date.now());
-  };
-
-  const starting = useRef(false);
   const startNursing = async selectedSide => {
+    if (recovery?.blocked) {
+      showAlert({ title: 'Nursing timer in use', message: 'Return to the child who started the timer.' });
+      return;
+    }
     if (starting.current) return;
     starting.current = true;
     try {
@@ -300,16 +229,10 @@ export default function FeedSheet({ visible, onClose, onSave }) {
 
     const id = res.data?.data?.id;
     setSessionId(id);
-    setCurrentSide(side);
+    setChildId(activeChild.id);
+    setClock({ side, seconds: 0, left: 0, right: 0 });
     setRunning(true);
     setPaused(false);
-    setSeconds(0);
-    setStartEpochMs(Date.now());
-    setPausedAtMs(null);
-    setPausedDurationMs(0);
-    setLeftSecondsBase(0);
-    setRightSecondsBase(0);
-    setSideAnchorMs(Date.now());
 
     let reminderToSend = null;
     if (isCustomReminder && customReminder) {
@@ -317,7 +240,7 @@ export default function FeedSheet({ visible, onClose, onSave }) {
     } else if (reminderMin) {
       reminderToSend = reminderMin;
     }
-    FeedingModule.start(id, reminderToSend || 0);
+    FeedingModule.start(id, reminderToSend || 0, side);
     if (reminderToSend) {
       FeedingModule.updateReminder(reminderToSend);
     }
@@ -326,41 +249,23 @@ export default function FeedSheet({ visible, onClose, onSave }) {
   const switchNursingSide = async (targetSide) => {
     if (!sessionId || targetSide === currentSide) return;
 
-    captureCurrentSideElapsed();
-    setCurrentSide(targetSide);
-    setSideAnchorMs(Date.now());
-
-    try {
-      await API.feeding.update(sessionId, {
-        sideEnded: targetSide === 'LEFT' ? 'RIGHT' : 'LEFT',
-        sideStarted: targetSide,
-      });
-    } catch (e) {
+    const snapshot = await FeedingModule.switchSide(sessionId, targetSide);
+    if (snapshot.sessionId === sessionId && snapshot.running) {
+      setClock(snapshot);
+      recovery?.checkpoint(snapshot);
     }
   };
 
   const pauseNursing = async () => {
-    captureCurrentSideElapsed();
-    const res = await FeedingModule.pause();
-    if (res?.seconds !== undefined) {
-      setSeconds(res.seconds);
-    }
-    setSideAnchorMs(null);
-    setPausedAtMs(Date.now());
-    setPaused(true);
+    FeedingModule.pause();
+    const snapshot = await FeedingModule.getCurrentTimer();
+    setClock(snapshot);
+    setPaused(snapshot.paused);
   };
 
   const resumeNursing = async () => {
-    const res = await FeedingModule.resume();
-    if (res?.seconds !== undefined) {
-      setSeconds(res.seconds);
-    }
-    if (pausedAtMs) {
-      setPausedDurationMs((prev) => prev + (Date.now() - pausedAtMs));
-    }
-    setPausedAtMs(null);
+    FeedingModule.resume();
     setPaused(false);
-    setSideAnchorMs(Date.now());
   };
 
   const onSideCirclePress = async (side) => {
@@ -400,6 +305,20 @@ export default function FeedSheet({ visible, onClose, onSave }) {
     if (running) FeedingModule.updateReminder(min);
   };
 
+  const saving = useRef(false);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const saveManual = async payload => {
+    const res = await API.feeding.manualAdd(payload);
+    if (!res.success && !res.queued) {
+      showAlert({ title: 'Could not save feed', message: res.error || 'Please try again.' });
+      return;
+    }
+    if (res.success) onSave?.(res.data?.data || payload);
+    resetAll();
+    onClose();
+  };
+
   const saveBottle = async () => {
     const amountMl = Number(amount);
     if (!Number.isSafeInteger(amountMl) || amountMl <= 0) {
@@ -415,17 +334,7 @@ export default function FeedSheet({ visible, onClose, onSave }) {
       startedAt: new Date().toISOString(),
     };
 
-    const res = await API.feeding.manualAdd(payload);
-    if (!res.success && !res.queued) {
-      showAlert({ title: 'Could not save feed', message: res.error || 'Please try again.' });
-      return;
-    }
-    if (res.success && onSave) {
-      onSave(res.data?.data || payload);
-    }
-
-    resetAll();
-    onClose();
+    return saveManual(payload);
   };
 
   const saveOtherFood = async () => {
@@ -453,17 +362,7 @@ export default function FeedSheet({ visible, onClose, onSave }) {
       startedAt: new Date().toISOString(),
     };
 
-    const res = await API.feeding.manualAdd(payload);
-    if (!res.success && !res.queued) {
-      showAlert({ title: 'Could not save feed', message: res.error || 'Please try again.' });
-      return;
-    }
-    if (res.success && onSave) {
-      onSave(res.data?.data || payload);
-    }
-
-    resetAll();
-    onClose();
+    return saveManual(payload);
   };
 
   const toggleFood = (foodLabel) => {
@@ -497,31 +396,19 @@ export default function FeedSheet({ visible, onClose, onSave }) {
     if (!sessionId) return;
 
     const native = await FeedingModule.getCurrentTimer().catch(() => null);
-    if (native?.running && native.sessionId !== sessionId) {
+    if (!native?.running || native.sessionId !== sessionId || !native.side || timerChildId !== activeChild.id) {
       showAlert({ title: 'Timer changed', message: 'Reopen the feed tracker to check the active session.' });
       return;
     }
-    const now = paused && pausedAtMs ? pausedAtMs : Date.now();
-    const elapsed = startEpochMs
-      ? Math.floor((now - startEpochMs - (pausedDurationMs || 0)) / 1000)
-      : totalSecondsLive;
-    const finalDurationSec = native?.running ? native.seconds : Math.max(0, elapsed);
-    const otherSeconds = Math.min(finalDurationSec, currentSide === 'LEFT' ? rightSecondsBase : leftSecondsBase);
-    const finalSplit = currentSide === 'LEFT'
-      ? { leftSec: finalDurationSec - otherSeconds, rightSec: otherSeconds }
-      : { leftSec: otherSeconds, rightSec: finalDurationSec - otherSeconds };
-
-    const sideNote = `Nursing split - Left: ${formatClock(finalSplit.leftSec)}, Right: ${formatClock(
-      finalSplit.rightSec,
-    )}`;
+    const sideNote = `Nursing split - Left: ${formatClock(native.left)}, Right: ${formatClock(native.right)}`;
     const mergedNote = note?.trim() ? `${note.trim()}\n${sideNote}` : sideNote;
 
     const payload = {
       sessionId,
       childId: activeChild.id,
-      durationSec: Math.max(0, finalDurationSec),
+      durationSec: native.seconds,
       note: mergedNote,
-      sideEnded: currentSide,
+      sideEnded: native.side,
     };
 
     const res = await API.feeding.stop(payload);
@@ -540,26 +427,25 @@ export default function FeedSheet({ visible, onClose, onSave }) {
   };
 
   const saveFeed = async () => {
-    if (feedType === 'Bottle') {
-      await saveBottle();
-      return;
+    // A second press can arrive before React disables the button.
+    if (saving.current || starting.current || !visible) return;
+    if (feedType === 'Nursing' && !running) return startNursing(currentSide);
+    saving.current = true;
+    setIsSaving(true);
+    try {
+      if (feedType === 'Bottle') await saveBottle();
+      else if (feedType === 'Other Food') await saveOtherFood();
+      else await saveNursing();
+    } finally {
+      saving.current = false;
+      setIsSaving(false);
     }
-
-    if (feedType === 'Other Food') {
-      await saveOtherFood();
-      return;
-    }
-
-    if (!running) {
-      await startNursing(currentSide);
-      return;
-    }
-    await saveNursing();
   };
 
   return (
     <SwipeableSheet visible={visible} onClose={onClose}>
       <ScrollView
+        pointerEvents={isSaving || !visible ? 'none' : 'auto'}
         style={styles.sheetScroll}
         contentContainerStyle={styles.sheetContent}
         keyboardShouldPersistTaps="handled"
@@ -602,6 +488,7 @@ export default function FeedSheet({ visible, onClose, onSave }) {
           <>
             <View style={styles.totalWrap}>
               <Text style={styles.totalLabel}>Total Nursing Time</Text>
+              {recovery?.failed && <Text>Timer backup unavailable. Keep the app open.</Text>}
               <Text style={styles.totalValue}>{formatClock(totalSecondsLive)}</Text>
             </View>
 
@@ -628,7 +515,8 @@ export default function FeedSheet({ visible, onClose, onSave }) {
               {!running
                 ? 'Tap a side circle to start nursing.'
                 : paused
-                  ? 'Paused. Tap active side to resume, or other side to resume and switch.'
+                  ? recovery?.recovered ? 'Interrupted. Check the restored times before saving or resuming.'
+                    : 'Paused. Tap active side to resume, or other side to resume and switch.'
                   : 'Tap other side to switch. Tap active side to pause.'}
             </Text>
 
@@ -693,10 +581,7 @@ export default function FeedSheet({ visible, onClose, onSave }) {
             <Text style={styles.label}>Slide to set amount</Text>
             <BottleSlider
               value={Number(amount) || 0}
-              onChange={(v) => {
-                setAmount(String(v));
-                setIsCustomAmount(false);
-              }}
+              onChange={v => setAmount(String(v))}
             />
 
             {/* Custom Input */}
@@ -705,12 +590,8 @@ export default function FeedSheet({ visible, onClose, onSave }) {
                 label="Or type manually"
                 placeholder="Enter ml"
                 keyboardType="number-pad"
-                value={customAmount}
-                onChangeText={(v) => {
-                  setCustomAmount(v);
-                  setAmount(v);
-                  if (v) setIsCustomAmount(true);
-                }}
+                value={amount}
+                onChangeText={setAmount}
               />
             </View>
 
@@ -833,10 +714,11 @@ export default function FeedSheet({ visible, onClose, onSave }) {
 
           <TouchableOpacity
             style={styles.saveBtn}
+            disabled={isSaving || !visible}
             onPress={saveFeed}
           >
             <Text style={styles.saveText}>
-              {feedType === 'Nursing' && !running ? 'Start Nursing' : 'Save Feed'}
+              {isSaving ? 'Saving feed...' : feedType === 'Nursing' && !running ? 'Start Nursing' : 'Save Feed'}
             </Text>
           </TouchableOpacity>
         </View>

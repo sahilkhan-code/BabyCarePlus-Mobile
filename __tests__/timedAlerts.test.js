@@ -1,3 +1,7 @@
+import medicineApi from '../src/api/medicineApi';
+import { syncMedicineDoseNotifications } from '../src/services/medicineNotificationService';
+jest.mock('../src/api/medicineApi', () => ({ getAlerts: jest.fn() }));
+jest.mock('../src/utils/storage', () => ({ getAuth: () => ({ user: { id: 7 } }) }));
 import { recordReminderEvent } from '../src/services/reminderDelivery';
 import { NativeModules, Platform } from 'react-native';
 import notifee, { AlarmType, TriggerType } from '@notifee/react-native';
@@ -9,7 +13,7 @@ import { pendingReminderChanges } from '../src/services/offlineQueueService';
 import { localAlertsEnabled } from '../src/services/localAlerts';
 
 jest.mock('../src/api', () => ({}));
-jest.mock('../src/services/pushNotificationService', () => ({ handleIncomingRemotePayload: jest.fn() }));
+jest.mock('../src/services/pushNotificationService', () => ({ handleIncomingRemotePayload: jest.fn(), ensurePushChannels: jest.fn(), requestPushPermission: async () => true }));
 jest.mock('../src/services/offlineQueueService', () => ({ pendingReminderChanges: jest.fn() }));
 jest.mock('../src/services/localAlerts', () => ({ localAlertsEnabled: jest.fn() }));
 
@@ -144,4 +148,47 @@ test('fallback replaces a delayed alarm without cancelling a later edit', async 
   await handleFirebaseBackgroundMessage({ data });
   expect(notifee.displayNotification).toHaveBeenCalledTimes(1);
   expect(notifee.cancelTriggerNotification).toHaveBeenCalledWith('39');
+});
+
+test('medicine pushes respect local delivery, dose time and separate missed status', async () => {
+  const data = { type: 'reminder_medicine', doseId: 'qa', scheduledAt: new Date(Date.now() - 1000).toISOString() };
+  await handleFirebaseBackgroundMessage({ data: { ...data, scheduledAt: new Date(future).toISOString() } });
+  await recordReminderEvent({ type: 'DELIVERED', detail: { notification: { data } } });
+  await handleFirebaseBackgroundMessage({ data });
+  expect(notifee.displayNotification).not.toHaveBeenCalled();
+  const missed = { ...data, type: 'reminder_medicine_missed' };
+  notifee.getTriggerNotifications.mockResolvedValue([]);
+  await handleFirebaseBackgroundMessage({ data: missed });
+  await handleFirebaseBackgroundMessage({ data: missed });
+  expect(notifee.displayNotification).toHaveBeenCalledTimes(1);
+  expect(notifee.displayNotification).toHaveBeenCalledWith(expect.objectContaining({ id: 'med-missed-qa' }));
+});
+
+
+test('sync preserves a due alarm while Android is dispatching it, and removes a deleted dose', async () => {
+  const timestamp = Date.now() - 500;
+  const dose = { id: 'test', childId: 3, status: 'UPCOMING', scheduledAt: new Date(timestamp).toISOString(),
+    medicine: { createdByUserId: 7 } };
+  medicineApi.getAlerts.mockResolvedValue({ success: true, data: { data: [dose] } });
+  notifee.getTriggerNotifications.mockResolvedValueOnce([
+    { notification, trigger: { timestamp } },
+    { notification: { id: 'med-dose-deleted' }, trigger: { timestamp } },
+  ]);
+  await syncMedicineDoseNotifications();
+  expect(notifee.cancelTriggerNotification.mock.calls).toEqual([['med-dose-deleted']]);
+  expect(notifee.createTriggerNotification).not.toHaveBeenCalled();
+});
+
+test('a due reminder survives sync until delivery but completed and changed ones do not', async () => {
+  const timestamp = Date.now() - 500;
+  const remindAt = new Date(timestamp).toISOString();
+  pendingReminderChanges.mockResolvedValue(new Map());
+  notifee.getTriggerNotifications.mockResolvedValueOnce(['1', '2', '3'].map(id => ({
+    notification: { id, android: { channelId: 'reminders' } },
+    trigger: { timestamp: id === '3' ? future : timestamp },
+  })));
+  await syncReminderNotifications([{ id: 1, remindAt }, { id: 2, remindAt, isDone: true }, { id: 3, remindAt }]);
+  expect(notifee.cancelTriggerNotification.mock.calls).toEqual([['3']]);
+  expect(notifee.cancelNotification.mock.calls).toEqual([['2']]);
+  expect(notifee.createTriggerNotification).not.toHaveBeenCalled();
 });
