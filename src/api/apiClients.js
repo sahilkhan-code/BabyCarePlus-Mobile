@@ -23,8 +23,9 @@ export const refreshSessionToken = async (failedToken) => {
     { timeout: 15000 }
   ).then(async response => {
     if (getAuth() !== current) throw new Error('Session changed');
-    const { token, refreshToken } = response.data.data;
-    await saveAuth(current.user, token, refreshToken);
+    const { token, refreshToken, profilePic } = response.data.data;
+    const user = profilePic === undefined ? current.user : { ...current.user, profilePic };
+    await saveAuth(user, token, refreshToken);
     if (getAuth()?.token !== token) throw new Error('Session changed');
     eventBus.emit('AUTH_REFRESHED', token);
     return token;

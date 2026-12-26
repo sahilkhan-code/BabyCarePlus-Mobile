@@ -61,6 +61,7 @@ jest.mock('@notifee/react-native', () => ({
   __esModule: true,
   default: {
     getNotificationSettings: jest.fn(() => Promise.resolve({ authorizationStatus: 1, android: { alarm: 1 } })),
+    getDisplayedNotifications: jest.fn(() => Promise.resolve([])),
     getTriggerNotifications: jest.fn(() => Promise.resolve([])),
     requestPermission: jest.fn(() => Promise.resolve({ authorizationStatus: 1 })),
     createChannel: jest.fn(() => Promise.resolve('general')),
@@ -74,7 +75,7 @@ jest.mock('@notifee/react-native', () => ({
   AlarmType: { SET_EXACT_AND_ALLOW_WHILE_IDLE: 3 },
   AndroidImportance: { HIGH: 4 },
   AndroidStyle: { BIGPICTURE: 'BIGPICTURE' },
-  EventType: { PRESS: 'PRESS' },
+  EventType: { PRESS: 'PRESS', DELIVERED: 'DELIVERED', DISMISSED: 'DISMISSED' },
   TriggerType: { TIMESTAMP: 'TIMESTAMP' },
 }));
 

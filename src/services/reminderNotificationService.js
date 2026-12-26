@@ -40,7 +40,11 @@ export async function scheduleReminderNotification(reminder, schedule) {
   await create(
     {
       id: String(reminder.id),
-      data: { type: 'reminder_custom', reminderId: String(reminder.id) },
+      data: {
+        type: 'reminder_custom',
+        reminderId: String(reminder.id),
+        scheduledAt: new Date(timestamp).toISOString(),
+      },
       title: reminder.title || 'Reminder',
       body: reminder.description || 'Reminder',
       android: {

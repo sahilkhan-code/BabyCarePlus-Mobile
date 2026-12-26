@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, Image } from 'react-native';
 import AppButton from '../Common/AppButton';
 import { hp, wp } from '../Common/HeightWidthRation';
-import { BASE_URL } from '../../utils/constants';
+import resolveMediaUri from '../../utils/resolveMediaUri';
 import colors from '../../theme/colors';
 import fonts from '../../theme/fonts';
 
@@ -11,20 +11,16 @@ export default function ParentCard({ user, onLogout, addStyle }) {
 
     if (!user) return null;
 
-    const imageUri = user?.profilePic?.startsWith('http')
-        ? user.profilePic
-        : `${BASE_URL}${user.profilePic}`;
+    const imageUri = resolveMediaUri(user.profilePic);
 
     return (
         <View style={[styles.card, addStyle]}>
             <View style={styles.innerContainer}>
-                <Image
-                    source={{
-                        uri: imageUri,
-                    }} 
+                {imageUri ? <Image
+                    source={{ uri: imageUri }}
                     style={styles.image}
                     resizeMode='contain'
-                />
+                /> : null}
                 <View style={styles.textContainer}>
                     <Text style={styles.name}>{user.name}</Text>
                     <Text style={styles.email}>{user.email}</Text>

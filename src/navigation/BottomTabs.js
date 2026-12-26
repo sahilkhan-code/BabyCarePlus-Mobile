@@ -11,7 +11,7 @@ import ProfileScreen from '../screens/profile/ProfileScreen';
 import fonts from '../theme/fonts';
 import { AuthContext } from '../context/AuthContext';
 import { Image } from 'react-native';
-import { BASE_URL } from '../utils/constants';
+import resolveMediaUri from '../utils/resolveMediaUri';
 import { useAppTheme } from '../context/AppThemeContext';
 
 const Tab = createBottomTabNavigator();
@@ -20,9 +20,7 @@ export default function BottomTabs() {
   const { activeChild, user } = useContext(AuthContext)
   const { colors } = useAppTheme();
 
-  const imageUri = user?.profilePic?.startsWith('http')
-    ? user.profilePic
-    : `${BASE_URL}${user.profilePic}`;
+  const imageUri = resolveMediaUri(user?.profilePic);
 
   let initialRoute = ''
   if (!activeChild) {

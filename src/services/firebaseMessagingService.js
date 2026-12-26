@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import EncryptedStorage from 'react-native-encrypted-storage';
 import { getAuth } from '../utils/storage';
 import API from '../api';
+import { handleReminderFallback } from './reminderDelivery';
 import {
   handleIncomingRemotePayload,
   requestPushPermission,
@@ -46,7 +47,7 @@ export async function initFirebaseMessaging(onNotificationPress) {
 
     const unsubOnMessage = messaging().onMessage(async (remoteMessage) => {
       const payload = toCustomPayload(remoteMessage);
-      await showCustomPushNotification(payload);
+      if (!await handleReminderFallback(payload)) await showCustomPushNotification(payload);
     });
 
     const unsubOnOpen = messaging().onNotificationOpenedApp((remoteMessage) => {
@@ -78,5 +79,5 @@ export async function handleFirebaseBackgroundMessage(remoteMessage) {
   // Android already posts notification payloads when the app is in the background.
   if (Platform.OS === 'android' && remoteMessage?.notification) return;
   const payload = toCustomPayload(remoteMessage);
-  await handleIncomingRemotePayload(payload);
+  if (!await handleReminderFallback(payload)) await handleIncomingRemotePayload(payload);
 }

@@ -171,6 +171,9 @@ export function AuthProvider({ children }) {
       showAlert({ title: 'Session expired', message: 'Please sign in again.' });
     };
     const onRefresh = (value) => {
+      const current = getAuth();
+      if (current?.token !== value) return;
+      setUser(current.user);
       setToken(value);
       connectRealtime(value);
     };

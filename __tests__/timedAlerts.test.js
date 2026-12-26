@@ -1,3 +1,4 @@
+import { recordReminderEvent } from '../src/services/reminderDelivery';
 import { NativeModules, Platform } from 'react-native';
 import notifee, { AlarmType, TriggerType } from '@notifee/react-native';
 import { handleFirebaseBackgroundMessage } from '../src/services/firebaseMessagingService';
@@ -110,4 +111,37 @@ test('the locked boot bridge only receives scheduling fields and mirrors cancell
     [notification.id, 'general', future],
     [notification.id, '', 0],
   ]);
+});
+
+const custom = {
+  type: 'reminder_custom', reminderId: '37', title: 'Check', body: 'Test',
+  scheduledAt: '2026-12-25T20:04:41.000Z',
+};
+
+test('dismissed local delivery suppresses a server duplicate but allows a later occurrence', async () => {
+  await recordReminderEvent({ type: 'DISMISSED', detail: { notification: { data: custom } } });
+  await handleFirebaseBackgroundMessage({ data: custom });
+  expect(notifee.displayNotification).not.toHaveBeenCalled();
+  notifee.getTriggerNotifications.mockResolvedValueOnce([]);
+  await handleFirebaseBackgroundMessage({ data: { ...custom, scheduledAt: '2026-12-26T20:04:41.000Z' } });
+  expect(notifee.displayNotification).toHaveBeenCalledWith(expect.objectContaining({ id: '37' }));
+});
+
+test('fallback leaves a visible occurrence untouched', async () => {
+  const data = { ...custom, reminderId: '38' };
+  notifee.getDisplayedNotifications.mockResolvedValueOnce([{ notification: { data } }]);
+  await handleFirebaseBackgroundMessage({ data });
+  expect(notifee.displayNotification).not.toHaveBeenCalled();
+});
+
+test('fallback replaces a delayed alarm without cancelling a later edit', async () => {
+  const data = { ...custom, reminderId: '39' };
+  const pending = timestamp => [{ notification: { id: '39' }, trigger: { timestamp } }];
+  notifee.getTriggerNotifications.mockResolvedValueOnce(pending(Date.parse(data.scheduledAt) + 1000));
+  await handleFirebaseBackgroundMessage({ data });
+  expect(notifee.displayNotification).not.toHaveBeenCalled();
+  notifee.getTriggerNotifications.mockResolvedValueOnce(pending(Date.parse(data.scheduledAt)));
+  await handleFirebaseBackgroundMessage({ data });
+  expect(notifee.displayNotification).toHaveBeenCalledTimes(1);
+  expect(notifee.cancelTriggerNotification).toHaveBeenCalledWith('39');
 });

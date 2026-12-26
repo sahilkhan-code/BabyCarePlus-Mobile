@@ -141,6 +141,9 @@ export default function DashboardScreen() {
     const age = calculateAgeText(activeChild?.dateOfBirth);
     const dashboard = useDashboardData(activeChild?.id);
     const { refetch } = dashboard;
+    const childPhoto = dashboard.activeChild?.id === activeChild?.id
+        ? dashboard.activeChild?.profilePic
+        : activeChild?.profilePic;
     const canEditCurrentChild = canEditChildData(activeChild);
     const genderLabel = GENDER_LABELS[activeChild?.gender] || activeChild?.gender;
 
@@ -372,8 +375,8 @@ export default function DashboardScreen() {
             <View style={styles.headerRow}>
                 <Image
                     source={
-                        activeChild?.profilePic
-                            ? { uri: resolveMediaUri(activeChild.profilePic) }
+                        childPhoto
+                            ? { uri: resolveMediaUri(childPhoto) }
                             : images.babyProfile
                     }
                     style={styles.headerAvatar}
